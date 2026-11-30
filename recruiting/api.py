@@ -282,9 +282,8 @@ def create_job():
 def update_job(job_id):
     data = body()
     changes = {key: data[key] for key in ('title', 'skills') if key in data}
-    description = description_from(data)
-    if description or data.get('desc') is not None:
-        changes['description'] = description
+    if 'body' in data:
+        changes['description'] = data['body']
     saved = jobs.update_job(g.user, job_id, listing=listing_fields(data), **changes)
     return {'ok': True, 'job': present.job_card(saved),
             'snapshot': _employer_payload(g.user)}
