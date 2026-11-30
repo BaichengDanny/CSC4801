@@ -94,12 +94,11 @@ def register():
     role = data.get('role')
     if role not in ('Candidate', 'Employer'):
         raise DomainError(400, 'Choose Candidate or Employer.')
-    company_name = None
-    if role == 'Employer' and str(data.get('company') or '').strip():
-        company_name = accounts.text_value(str(data.get('company')), 'Company name', 100)
-    actor = accounts.register(data.get('email', ''), data.get('password', ''), role, data.get('name', ''))
-    if company_name:
-        accounts.update_company(actor, company_name, '')
+    company_name = str(data.get('company') or '').strip() if role == 'Employer' else None
+    actor = accounts.register(
+        data.get('email', ''), data.get('password', ''), role, data.get('name', ''),
+        company_name=company_name or None,
+    )
     start_session(actor)
     return {'ok': True, 'role': actor['role'], 'name': actor['display_name']}, 201
 
