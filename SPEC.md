@@ -21,7 +21,7 @@ Waitress serves the application. The Docker image contains the server and test r
 
 ## Data Model and Relationships
 
-Migrations 001 through 005 create the schema. Timestamps use integer UTC epoch seconds.
+Migrations 001 through 006 create the schema. Timestamps use integer UTC epoch seconds.
 
 | Table | Columns | Relationships and constraints |
 |---|---|---|
@@ -33,7 +33,7 @@ Migrations 001 through 005 create the schema. Timestamps use integer UTC epoch s
 | `job_skills` | `job_id`, `skill` | Job and skill form the primary key. Job deletion removes its skill rows. |
 | `applications` | `id`, `candidate_id`, `job_id`, `status`, `created_at` | `UNIQUE(candidate_id, job_id)` permits one application per pair. The initial status is `Pending`. |
 | `application_events` | `id`, `application_id`, `status`, `created_at` | One row per recorded status change. |
-| `slots` | `id`, `job_id`, `starts_at`, `ends_at` | The job supplies the employer. `CHECK(ends_at - starts_at = 1800)` enforces the duration. |
+| `slots` | `id`, `job_id`, `starts_at`, `ends_at` | The job supplies the employer. `CHECK(ends_at - starts_at = 1800)` enforces the duration. SQLite allocates increasing IDs so a deleted slot's ID cannot identify a new slot. |
 | `bookings` | `id`, `application_id`, `slot_id`, `created_at` | Both foreign keys are separately unique. Pre-005 bookings have `created_at = 0`. |
 | `auth_sessions` | `token_hash`, `user_id`, `expires_at` | Stores the token digest for each active sign-in. |
 | `metadata` | `key`, `value` | Stores `session_generation`, which changes on demo reset. |
@@ -45,7 +45,7 @@ The job service validates the types `Full-time`, `Part-time`, `Contract`, and `I
 
 ## Authentication and Authorization
 
-Registration trims and lowercases email addresses, checks their format, and returns `409` for a duplicate. Passwords must be 8 to 256 characters and a display name must contain 1 to 100. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email and a wrong password return the same `401`. Valid credentials submitted for the other role return `403`.
+Registration trims and lowercases email addresses, checks their format, and returns `409` for a duplicate. Passwords must be 8 to 256 characters and a display name must contain 1 to 100. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email, a wrong password, and login credentials containing isolated Unicode surrogate code points return the same `401`. Valid credentials submitted for the other role return `403`.
 
 At sign-in or registration, `auth.start_session` removes the previous browser session and any expired records. It stores a SHA-256 digest of a new random token with a 12-hour expiry. The signed Flask cookie holds the token, current session generation, and a fresh CSRF token. Cookies use `HttpOnly` and `SameSite=Lax`. Set `COOKIE_SECURE=1` for HTTPS. The default process-specific `SECRET_KEY` invalidates existing cookies on restart.
 
@@ -87,7 +87,7 @@ The public HTML pages check `/api/auth/me` before loading private data. API erro
 | GET `/api/employer/bootstrap` | Return the employer's company, jobs, ranked applicants, and slots. Applicant cards include name, headline, location, email, and skills. Applications carry score, rank, status, and the timeline. Resume text stays private. |
 | POST `/api/employer/company` | Update `name`, `about`, `industry`, `size`, `location`, or `website` on the employer's company. |
 | POST `/api/employer/jobs` | Create an owned job with `title`, `body` or `desc`, and `skills`. Optional fields include `location`, `type`, and `status`. Return `201`, the job, and the employer snapshot. |
-| POST `/api/employer/jobs/<id>` | Partially edit an owned job. Return the job and updated employer snapshot. |
+| POST `/api/employer/jobs/<id>` | Partially edit an owned job. `desc` updates the summary and `body` updates the full description. An omitted field is preserved. Return the job and updated employer snapshot. |
 | POST `/api/employer/jobs/<id>/delete` | Delete an owned job and return an updated snapshot. Jobs with applications or slots return `409`. |
 | POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. A real change records an event. Return the updated application and employer snapshot. |
 | POST `/api/employer/slots` | Create a 30-minute slot from `start` and `end`, and return `201`. |
@@ -160,7 +160,7 @@ For two eligible candidates requesting the same future slot, the next writer rea
 - Browser renderers use text nodes or call `shared/html.js` to escape values before inserting text or quoted attributes into HTML. The company profile renders website links with an HTTPS prefix. The renderer tests exercise the shipped escape function.
 - The server sends a same-origin Content Security Policy with exceptions for inline page scripts and Google Fonts. It also sends `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`. Authenticated responses and HTML use `Cache-Control: no-store`, as does the CSRF token endpoint.
 - Each POST, including one with no body, requires the current session's `X-CSRF-Token`. Login and registration get it from `/api/auth/csrf`. The portals get the current token from `/api/auth/me` when they open.
-- The server limits email to 254 characters, display and company names to 100, job titles to 150, and job and company descriptions to 10,000. The resume limit is 50,000. Text fields checked by the shared service validator reject NUL characters. See the API section for the request-size limit.
+- The server limits email to 254 characters, display and company names to 100, job titles to 150, and job and company descriptions to 10,000. The resume limit is 50,000. Text fields checked by the shared service validator reject NUL characters. These fields, skill strings, and registration passwords reject isolated Unicode surrogate code points with `400`. See the API section for the request-size limit.
 - Static files resolve within the portal and shared asset directories. A path outside these directories returns `404`.
 - Demo credentials are synthetic. `.env.example` contains placeholders. Local databases and secrets stay out of Git. The test fixture uses a temporary SQLite database and a fixed clock, and unit tests run without external services.
 

@@ -8,6 +8,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from .db import get_db, transaction
 from .errors import DomainError
 from .matching import normalize_skills
+from .validation import has_surrogate
 
 
 RESUME_LIMIT = 50_000
@@ -32,7 +33,7 @@ def require_owner(actor, owner_id):
 
 
 def text_value(value, label, limit, required=True):
-    if isinstance(value, str) and '\x00' in value:
+    if isinstance(value, str) and ('\x00' in value or has_surrogate(value)):
         raise DomainError(400, f'{label} contains an unsupported character.')
     if not isinstance(value, str) or (required and not value.strip()) or len(value) > limit:
         raise DomainError(400, f'{label} must be {"non-empty and " if required else ""}at most {limit} characters.')
@@ -44,15 +45,19 @@ def user(user_id):
     return dict(row) if row else None
 
 
-def register(email, password, role, display_name):
+def register(email, password, role, display_name, *, company_name=None):
     email = text_value(email, 'Email', 254).lower()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
         raise DomainError(400, 'Enter a valid email address.')
     if not isinstance(password, str) or not 8 <= len(password) <= 256:
         raise DomainError(400, 'Password must contain 8 to 256 characters.')
+    if has_surrogate(password):
+        raise DomainError(400, 'Password contains an unsupported character.')
     if role not in ('Candidate', 'Employer'):
         raise DomainError(400, 'Choose Candidate or Employer.')
     name = text_value(display_name, 'Display name', 100)
+    if role == 'Employer':
+        company_name = name if company_name is None else text_value(company_name, 'Company name', 100)
     password_hash = generate_password_hash(password, method='scrypt')
     try:
         with transaction() as db:
@@ -62,7 +67,7 @@ def register(email, password, role, display_name):
             if role == 'Candidate':
                 db.execute('INSERT INTO candidate_profiles(user_id) VALUES (?)', (user_id,))
             else:
-                db.execute('INSERT INTO companies(employer_id,name) VALUES (?,?)', (user_id, name))
+                db.execute('INSERT INTO companies(employer_id,name) VALUES (?,?)', (user_id, company_name))
     except sqlite3.IntegrityError as error:
         if get_db().execute('SELECT 1 FROM users WHERE email = ?', (email,)).fetchone():
             raise DomainError(409, 'An account with this email already exists.') from error
@@ -72,6 +77,8 @@ def register(email, password, role, display_name):
 
 def authenticate(email, password):
     if not isinstance(email, str) or not isinstance(password, str) or len(password) > 256:
+        raise DomainError(401, 'Email or password is incorrect.')
+    if has_surrogate(email) or has_surrogate(password):
         raise DomainError(401, 'Email or password is incorrect.')
     row = get_db().execute('SELECT id, password_hash FROM users WHERE email = ?', (email.strip().lower(),)).fetchone()
     if row is None or not check_password_hash(row['password_hash'], password):

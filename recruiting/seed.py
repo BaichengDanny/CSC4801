@@ -22,6 +22,8 @@ def seed_demo(at):
         for table in ('auth_sessions', 'bookings', 'application_events', 'slots', 'applications', 'job_skills',
                       'jobs', 'candidate_skills', 'candidate_profiles', 'companies', 'users'):
             db.execute(f'DELETE FROM {table}')
+        # The demo reset also revokes old sessions, so fixed fixture IDs can be reused here.
+        db.execute("DELETE FROM sqlite_sequence WHERE name = 'slots'")
         db.execute("UPDATE metadata SET value = ? WHERE key = 'session_generation'", (secrets.token_hex(24),))
     password = 'DemoPass123!'  # Public, local/demo-only credentials.
     alex = accounts.register('alex@example.test', password, 'Candidate', 'Alex Morgan')

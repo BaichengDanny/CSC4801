@@ -94,12 +94,11 @@ def register():
     role = data.get('role')
     if role not in ('Candidate', 'Employer'):
         raise DomainError(400, 'Choose Candidate or Employer.')
-    company_name = None
-    if role == 'Employer' and str(data.get('company') or '').strip():
-        company_name = accounts.text_value(str(data.get('company')), 'Company name', 100)
-    actor = accounts.register(data.get('email', ''), data.get('password', ''), role, data.get('name', ''))
-    if company_name:
-        accounts.update_company(actor, company_name, '')
+    company_name = str(data.get('company') or '').strip() if role == 'Employer' else None
+    actor = accounts.register(
+        data.get('email', ''), data.get('password', ''), role, data.get('name', ''),
+        company_name=company_name or None,
+    )
     start_session(actor)
     return {'ok': True, 'role': actor['role'], 'name': actor['display_name']}, 201
 
@@ -283,9 +282,8 @@ def create_job():
 def update_job(job_id):
     data = body()
     changes = {key: data[key] for key in ('title', 'skills') if key in data}
-    description = description_from(data)
-    if description or data.get('desc') is not None:
-        changes['description'] = description
+    if 'body' in data:
+        changes['description'] = data['body']
     saved = jobs.update_job(g.user, job_id, listing=listing_fields(data), **changes)
     return {'ok': True, 'job': present.job_card(saved),
             'snapshot': _employer_payload(g.user)}

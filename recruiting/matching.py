@@ -1,5 +1,6 @@
 """The single deterministic scoring implementation used by both dashboards."""
 from .errors import DomainError
+from .validation import has_surrogate
 
 
 # Explicit shared edge-whitespace set; see shared/match.js and SPEC.md.
@@ -14,6 +15,8 @@ SKILL_WHITESPACE = (
 def normalize_skills(values):
     if not isinstance(values, (list, tuple)) or not all(isinstance(v, str) for v in values):
         raise DomainError(400, 'Skills must be a list of text values.')
+    if any(has_surrogate(value) for value in values):
+        raise DomainError(400, 'Skills contain an unsupported character.')
     normalized = sorted({v.strip(SKILL_WHITESPACE).lower() for v in values if v.strip(SKILL_WHITESPACE)})
     if len(normalized) > 100 or any(len(v) > 80 for v in normalized):
         raise DomainError(400, 'Use at most 100 skills, each up to 80 characters.')
