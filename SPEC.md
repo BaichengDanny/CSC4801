@@ -21,7 +21,7 @@ Waitress serves the application. The Docker image contains the server and test r
 
 ## Data Model and Relationships
 
-Migrations 001 through 005 create the schema. Timestamps use integer UTC epoch seconds.
+Migrations 001 through 006 create the schema. Timestamps use integer UTC epoch seconds.
 
 | Table | Columns | Relationships and constraints |
 |---|---|---|
@@ -33,7 +33,7 @@ Migrations 001 through 005 create the schema. Timestamps use integer UTC epoch s
 | `job_skills` | `job_id`, `skill` | Job and skill form the primary key. Job deletion removes its skill rows. |
 | `applications` | `id`, `candidate_id`, `job_id`, `status`, `created_at` | `UNIQUE(candidate_id, job_id)` permits one application per pair. The initial status is `Pending`. |
 | `application_events` | `id`, `application_id`, `status`, `created_at` | One row per recorded status change. |
-| `slots` | `id`, `job_id`, `starts_at`, `ends_at` | The job supplies the employer. `CHECK(ends_at - starts_at = 1800)` enforces the duration. |
+| `slots` | `id`, `job_id`, `starts_at`, `ends_at` | The job supplies the employer. `CHECK(ends_at - starts_at = 1800)` enforces the duration. SQLite allocates increasing IDs so a deleted slot's ID cannot identify a new slot. |
 | `bookings` | `id`, `application_id`, `slot_id`, `created_at` | Both foreign keys are separately unique. Pre-005 bookings have `created_at = 0`. |
 | `auth_sessions` | `token_hash`, `user_id`, `expires_at` | Stores the token digest for each active sign-in. |
 | `metadata` | `key`, `value` | Stores `session_generation`, which changes on demo reset. |

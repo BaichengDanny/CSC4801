@@ -55,7 +55,7 @@ The default configuration works for the local demo without supplying a secret. C
 python -m flask --app recruiting init-db
 ```
 
-The command applies pending SQL files in `recruiting/migrations/` in filename order and records them in `schema_migrations`. It is safe to rerun on an existing database. Migration 005 adds application status history, timestamps for bookings and resume changes, and candidate work preferences. The Docker entry point applies migrations before starting Waitress.
+The command applies pending SQL files in `recruiting/migrations/` in filename order and records them in `schema_migrations`. It is safe to rerun on an existing database. Migration 005 adds application status history, timestamps for bookings and resume changes, and candidate work preferences. Migration 006 preserves existing slots and bookings, prevents reuse of newly deleted slot IDs, and requires existing users to sign in again to refresh stale slot selections. The Docker entry point applies migrations before starting Waitress.
 
 ## Demo Data and Reset Command
 
