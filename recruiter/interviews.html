@@ -223,7 +223,8 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
   RW.mountShell('interviews');
 
   const slotsOn = (ymd) => RW.ownSlots().filter((s) => RW.ymdOf(s.start) === ymd);
-  const minutesPT = (iso) => { const [h, m] = RW.fmt(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':').map(Number); return h * 60 + m; };
+  const timePT = (iso) => RW.fmt(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const minutesPT = (iso) => { const [h, m] = timePT(iso).split(':').map(Number); return h * 60 + m; };
   const label = (min) => { const h = Math.floor(min / 60), m = min % 60; return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 
   function renderDays() {
@@ -319,7 +320,7 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
     renderTimes();
     if (!RW.reduceMotion) $$('.t').forEach((c, i) => { c.style.animation = `rowIn .3s var(--ease) ${Math.min(i, 12) * 12}ms both`; });
     const u = RW.url(); u.searchParams.set('day', st.day); history.replaceState(null, '', u);
-    $('#mDate').value = st.day; syncManual();
+    $('#mDate').value = st.day; refreshManualEnd();
   });
 
   function refuse(cell, msg) {
@@ -349,17 +350,38 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
 
   /* Manual entry goes through the same createSlot rules (30 minutes, future, no overlap). */
   const mDate = $('#mDate'), mStart = $('#mStart'), mEnd = $('#mEnd'), mErr = $('#mErr');
+  const timeChangeError = 'Choose a time that occurs once in Pacific Time. Some times are skipped or repeated when clocks change.';
   mDate.min = today; mDate.value = st.day;
+  let endEdited = false;
   function syncManual() { mErr.textContent = ''; [mDate, mStart, mEnd].forEach((i) => i.removeAttribute('aria-invalid')); }
-  mStart.addEventListener('change', () => {
-    if (!mStart.value) return;
-    const [h, m] = mStart.value.split(':').map(Number), t = h * 60 + m + RW.SLOT_MIN;
-    mEnd.value = `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  function refreshManualEnd() {
     syncManual();
-  });
-  [mDate, mEnd].forEach((i) => i.addEventListener('input', syncManual));
+    if (endEdited) return;
+    mEnd.value = '';
+    if (!mDate.value || !mStart.value) return;
+    const [h, m] = mStart.value.split(':').map(Number);
+    const start = RW.ptToUtc(mDate.value, h, m);
+    if (!start) { mErr.textContent = timeChangeError; return; }
+    // Measure 30 elapsed minutes across a clock change before formatting the end.
+    const end = new Date(Date.parse(start) + RW.SLOT_MIN * 6e4);
+    const endTime = timePT(end);
+    const [eh, em] = endTime.split(':').map(Number);
+    if (!RW.ptToUtc(RW.ymdOf(end), eh, em)) {
+      mErr.textContent = 'Choose a start whose 30-minute end occurs once in Pacific Time.';
+      return;
+    }
+    mEnd.value = endTime;
+  }
+  mStart.addEventListener('change', () => { endEdited = false; refreshManualEnd(); });
+  mDate.addEventListener('input', refreshManualEnd);
+  mEnd.addEventListener('input', () => { endEdited = true; syncManual(); });
   $('#manual').addEventListener('submit', (e) => {
-    e.preventDefault(); syncManual();
+    e.preventDefault(); refreshManualEnd();
+    if (mErr.textContent) {
+      mStart.setAttribute('aria-invalid', 'true');
+      mStart.focus();
+      return;
+    }
     const missing = [mDate, mStart, mEnd].filter((i) => !i.value);
     if (missing.length) { missing.forEach((i) => i.setAttribute('aria-invalid', 'true')); mErr.textContent = 'Choose a date, a start time and an end time.'; missing[0].focus(); return; }
     const [sh, sm] = mStart.value.split(':').map(Number), [eh, em] = mEnd.value.split(':').map(Number);
@@ -367,7 +389,7 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
     const start = RW.ptToUtc(mDate.value, sh, sm), end = RW.ptToUtc(endDay, eh, em);
     if (!start || !end) {
       const field = !start ? mStart : mEnd;
-      mErr.textContent = 'Choose a time that occurs once in Pacific Time. Some times are skipped or repeated when clocks change.';
+      mErr.textContent = timeChangeError;
       field.setAttribute('aria-invalid', 'true');
       field.focus();
       return;
@@ -380,7 +402,7 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
     history.replaceState(null, '', u);
     renderAll(sh * 60 + sm);
     $('.day[aria-pressed="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    mStart.value = ''; mEnd.value = '';
+    mStart.value = ''; mEnd.value = ''; endEdited = false;
     RW.toast(`Added ${RW.fmtTime(start)} on ${RW.fmtDate(start)}`);
   });
 

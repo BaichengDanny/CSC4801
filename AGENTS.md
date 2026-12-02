@@ -1,12 +1,12 @@
 # Project guide for coding agents
 
-Last updated: 2026-11-26 (Asia/Shanghai).
+Last updated: 2026-12-02 (Asia/Shanghai).
 
 ## Purpose and current state
 
 Build the CSC4801 recruiting and candidate-matching platform. The user chose **Flask + SQLite**. The browser UI is the Matchwork pages; the earlier Jinja screens were removed on 2026-11-24. Keep the implementation small, readable, locally runnable, and understandable by every team member.
 
-The required local application is implemented under `recruiting/`, with real unit tests, a synchronized booking race test, synthetic seed data, and a working Docker environment. The user authorized implementation on 2026-11-14. Current work uses the QA branch `qa/spec-verification-20261124` based on `platform-draft`. The branch includes teammate commits through `c3e5b1c`. The team audit records the earlier baseline. The 2026-11-14 verification record predates Matchwork. Both records are kept locally under `docs/`.
+The required local application is implemented under `recruiting/`, with real unit tests, a synchronized booking race test, synthetic seed data, and a working Docker environment. The user authorized implementation on 2026-11-14. Course audit repairs target `main`. The team audit records the earlier baseline. The 2026-11-14 verification record predates Matchwork. Both records are kept locally under `docs/`.
 
 The 2026-11-25 security follow-up added CSRF validation on POST requests, candidate-level filtering of interview slots, and a test of the shipped JavaScript renderers. Direct resume requests enforce ownership. Booking checks application eligibility and the slot start before reporting a booking conflict. See [SPEC.md](SPEC.md) for the request and visibility rules.
 
@@ -116,7 +116,7 @@ Use `todo`, `in progress`, `blocked`, or `done`. Mark `done` only with concrete 
 | M2 | Application factory, database/migrations, configuration, Docker foundation | done | Docker build, startup, repeat migration, and volume persistence verified |
 | M3 | Authentication, authorization, candidate/company profiles, private resumes | done | Auth/profile/direct-request/session regression tests pass |
 | M4 | Jobs, matching, applications, employer applicant management | done | Workflow tests, matching, deletion conflicts, and invalid job writes pass |
-| M5 | Availability and atomic interview booking | done | Ownership, time validation, and the synchronized race verified. Calendar selection after last-slot deletion and refresh passed in the browser and regression suite |
+| M5 | Availability and atomic interview booking | done | Ownership, time validation, and the synchronized race verified. Browser regressions cover retaining the selected date after deleting the last slot and automatically filling the end time across the spring clock change ([issue #10](https://github.com/BaichengDanny/CSC4801/issues/10)) |
 | M6 | Security checks and browser workflow polish | done | Direct resume access, booking conflict visibility, CSRF, and JavaScript rendering regressions passed locally and in Docker. Browser sign-in, booking, employer visibility, and logout passed during the earlier security follow-up |
 | M7 | Deterministic seed, CI, documentation, audit and submission readiness | in progress | Combined QA/team changes verified locally and in Docker; hosted results belong to the exact PR commit. Public final main and course submission remain team actions |
 
@@ -130,7 +130,7 @@ Security, tests, and documentation accompany each milestone; M6 and M7 consolida
 - If blocked, record the concrete cause and next action. Continue independent authorized work where possible.
 - Keep the guide concise. Put detailed design in `SPEC.md`, command instructions in `INSTALL.md`, and test mapping in `README.md`; use Git history for old progress.
 
-**Next action:** review the QA pull request into `platform-draft` and its exact hosted checks. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
+**Next action:** review the Issue #10 fix for `main` and its hosted checks. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns
 

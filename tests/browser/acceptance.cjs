@@ -282,6 +282,49 @@ async function main() {
     }
   });
 
+  await check('manual-slot-auto-fill-across-spring-forward', async () => {
+    await navigate(employerPage, '/recruiter/interviews', 'RW');
+    const year = new Date().getUTCFullYear() + 1;
+    const firstOfMarch = new Date(Date.UTC(year, 2, 1));
+    const secondSunday = 8 + (7 - firstOfMarch.getUTCDay()) % 7;
+    const day = number => `${year}-03-${String(number).padStart(2, '0')}`;
+    const date = employerPage.locator('#mDate');
+    const start = employerPage.locator('#mStart');
+    const end = employerPage.locator('#mEnd');
+
+    await date.fill(day(secondSunday));
+    await start.fill('01:45');
+    assert.equal(await end.inputValue(), '03:15');
+    await date.fill(day(secondSunday - 1));
+    assert.equal(await end.inputValue(), '02:15');
+    await date.fill(day(secondSunday));
+    assert.equal(await end.inputValue(), '03:15');
+
+    const [response] = await Promise.all([
+      employerPage.waitForResponse(r =>
+        r.url().endsWith('/api/employer/slots') && r.request().method() === 'POST'),
+      employerPage.locator('#manual button[type=submit]').click()
+    ]);
+    assert.equal(response.status(), 201, await response.text());
+    const {slot} = await response.json();
+    assert.equal(Date.parse(slot.start), Date.parse(`${day(secondSunday)}T09:45:00Z`));
+    assert.equal(Date.parse(slot.end), Date.parse(`${day(secondSunday)}T10:15:00Z`));
+
+    await start.fill('23:45');
+    assert.equal(await end.inputValue(), '00:15');
+    await end.fill('00:20');
+    await date.fill(day(secondSunday + 1));
+    assert.equal(await end.inputValue(), '00:20', 'Preserve an explicitly edited end when the date changes');
+
+    const firstOfNovember = new Date(Date.UTC(year, 10, 1));
+    const firstSunday = 1 + (7 - firstOfNovember.getUTCDay()) % 7;
+    await date.fill(`${year}-11-0${firstSunday}`);
+    await start.fill('00:45');
+    assert.equal(await end.inputValue(), '', 'Do not offer a repeated wall time as the default end');
+    await employerPage.locator('#manual button[type=submit]').click();
+    assert.match(await employerPage.locator('#mErr').innerText(), /end occurs once in Pacific Time/);
+  });
+
   await check('mobile-pages-fit-390px-viewport', async () => {
     const measured=[];
     for (const [page, route, globalName] of [
