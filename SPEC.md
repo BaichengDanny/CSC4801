@@ -132,7 +132,7 @@ Both services call the same Python scorer. The API returns integer `score` and z
 
 ## Interview Scheduling and Booking Transaction
 
-A slot must start in the future and last exactly 30 minutes. The API accepts ISO 8601 timestamps with `Z` or an explicit offset and uses whole seconds. Invalid timestamps or durations return `400`. SQLite stores UTC timestamps and the interface converts them to Pacific Time (`America/Los_Angeles`). The manual form rejects nonexistent or ambiguous wall times when clocks change. A start in the `23:00` hour and end in the `00:00` hour place the end on the next date.
+A slot must start in the future and last exactly 30 minutes. The API accepts ISO 8601 timestamps with `Z` or an explicit offset and uses whole seconds. Invalid timestamps or durations return `400`. SQLite stores UTC timestamps and the interface converts them to Pacific Time (`America/Los_Angeles`). The manual form adds 30 elapsed minutes to the UTC start before suggesting a Pacific end time. It rejects nonexistent or ambiguous wall times when clocks change. A start in the `23:00` hour and end in the `00:00` hour place the end on the next date.
 
 The employer calendar shows the next 14 days and later dates with slots. A valid `day` URL parameter for today or a future date stays selected on reload, even after the final slot on that date is removed. The candidate picker shows only dates with eligible open times.
 
