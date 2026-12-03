@@ -219,12 +219,13 @@
           <input class="input" id="fLoc" name="location" maxlength="60" value="${esc(v.locationSet === false ? '' : v.location)}" placeholder="City, state, or Remote"></div>
         <div class="field"><span class="lbl" id="lType">Job type</span>${seg('Job type', RW.JOB_TYPES, v.type)}</div>
         <div class="field"><label for="fDesc">Summary <i aria-hidden="true">*</i></label>
-          <input class="input" id="fDesc" name="desc" maxlength="160" value="${esc(v.desc)}" placeholder="One line on what this person will do" aria-describedby="eDesc hDesc" required>
+          <input class="input" id="fDesc" name="desc" value="${esc(v.desc)}" placeholder="One line on what this person will do" aria-describedby="eDesc hDesc" required>
           <small id="hDesc">Candidates see this first, on every job card.</small>
           <span class="err" id="eDesc"></span></div>
         <div class="field"><label for="fBody">Details</label>
-          <textarea class="input" id="fBody" name="body" rows="5" maxlength="2000" placeholder="Responsibilities, team, what success looks like" aria-describedby="hBody">${esc(v.body)}</textarea>
-          <small id="hBody">Start a line with “- ” to make it a bullet.</small></div>
+          <textarea class="input" id="fBody" name="body" rows="5" placeholder="Responsibilities, team, what success looks like" aria-describedby="hBody eBody">${esc(v.body)}</textarea>
+          <small id="hBody">When blank, the summary is used as the description. Start a line with “- ” to make it a bullet.</small>
+          <span class="err" id="eBody"></span></div>
         <div class="field"><label for="fSkill">Required skills</label>
           <div class="skill-box" id="skillBox"><input id="fSkill" placeholder="Type a skill, press Enter" aria-describedby="hSkill" autocomplete="off"></div>
           <small id="hSkill">An applicant's match score is the share of these skills they list. Leave it empty and everyone scores 100%.</small></div>
@@ -287,9 +288,10 @@
     $('#fSkill').dispatchEvent(new Event('blur'));
     const segVal = (name) => { const b = $(`[data-seg="${name}"] [aria-pressed="true"]`); return b ? b.dataset.v : undefined; };
     const data = { title: $('#fTitle').value, location: $('#fLoc').value, type: segVal('Job type'), desc: $('#fDesc').value, body: $('#fBody').value, skills: draftSkills.slice() };
+    if (!data.body.trim()) data.body = data.desc;
     if (j) data.status = segVal('Posting status');
     const res = j ? RW.updateJob(j.id, data) : RW.createJob(data);
-    const fields = { title: ['#fTitle', '#eTitle'], desc: ['#fDesc', '#eDesc'] };
+    const fields = { title: ['#fTitle', '#eTitle'], desc: ['#fDesc', '#eDesc'], body: ['#fBody', '#eBody'] };
     Object.values(fields).forEach(([i, e]) => { $(i).removeAttribute('aria-invalid'); $(e).textContent = ''; });
     if (!res.ok) {
       if (res.errors) {

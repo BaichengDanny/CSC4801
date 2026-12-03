@@ -311,6 +311,8 @@
     if (!String(d.title || '').trim()) errors.title = 'Enter a job title.';
     else if (String(d.title).trim().length > 90) errors.title = 'Keep the title under 90 characters.';
     if (!String(d.desc || '').trim()) errors.desc = 'Enter a description so candidates know what the job is.';
+    else if (Array.from(String(d.desc).trim()).length > 300) errors.desc = 'Use at most 300 characters for the summary.';
+    if (Array.from(String(d.body || '').trim()).length > 10000) errors.body = 'Use at most 10,000 characters for the description.';
     if (d.type && !JOB_TYPES.includes(d.type)) errors.type = 'Choose a job type.';
     if (d.status && !['Active', 'Closed'].includes(d.status)) errors.status = 'Choose Active or Closed.';
     return errors;

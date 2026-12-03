@@ -52,18 +52,17 @@
 .t .add svg{opacity:.6}
 .t.open{border:1px solid #CFDFD4;background:var(--chip-active);color:var(--green-900)}
 .t.open small{color:var(--green-800)}
-.t.open:hover{border-color:#E8B4B0;background:var(--danger-wash);color:#8C1D18}
-.t.open:hover small{color:#8C1D18}
+.t.expired{border-style:solid;background:#F7F8F8;border-color:#E1E5E3;color:var(--muted)}
+.t.removable:hover{border-color:#E8B4B0;background:var(--danger-wash);color:#8C1D18}
+.t.removable:hover small{color:#8C1D18}
 .t.booked{border:1px solid #E1D9F7;background:var(--lavender-wash);color:var(--lavender-ink);text-decoration:none}
 .t.booked small{color:#6A55C2}
 a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
 .t .s-rm{display:none}
-.t.open:hover .s-open,.t.open:focus-visible .s-open{display:none}
-.t.open:hover .s-rm,.t.open:focus-visible .s-rm{display:inline}
+.t.removable:hover .s-open,.t.removable:focus-visible .s-open{display:none}
+.t.removable:hover .s-rm,.t.removable:focus-visible .s-rm{display:inline}
 .past-note{font-size:12.5px;color:var(--muted);margin-left:6px}
 .times-none{grid-column:1 / -1;padding:14px 0;font-size:14px;color:var(--muted)}
-.t.past{border-style:solid;border-color:#EEF0EF;background:#F7F8F8;color:#A9AFAB;cursor:not-allowed}
-.t.past:hover{background:#F7F8F8;border-color:#EEF0EF;color:#A9AFAB}
 .t.pop{animation:pop .45s var(--ease-spring)}
 .t.nope{animation:shake .4s var(--ease)}
 
@@ -210,19 +209,20 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
   const today = RW.ymdOf(RW.NOW);
   const upcomingDays = Array.from({ length: DAYS }, (_, i) => addDays(today, i));
   function calendarDays(selectedDay) {
-    const datesWithSlots = RW.ownSlots().filter((slot) => new Date(slot.start) > RW.NOW)
+    const datesWithSlots = RW.ownSlots().filter((slot) => !slot.bookedBy || new Date(slot.start) > RW.NOW)
       .map((slot) => RW.ymdOf(slot.start));
     return [...new Set([...upcomingDays, ...datesWithSlots, selectedDay])].sort();
   }
+  const slotsOn = (ymd) => RW.ownSlots().filter((s) => RW.ymdOf(s.start) === ymd);
   const requestedDay = RW.params().get('day');
   // Keep an explicitly selected date even if its last slot was deleted.
   const validDay = /^\d{4}-\d{2}-\d{2}$/.test(requestedDay || '') &&
-    requestedDay >= today && addDays(requestedDay, 0) === requestedDay;
+    addDays(requestedDay, 0) === requestedDay &&
+    (requestedDay >= today || slotsOn(requestedDay).some((s) => !s.bookedBy));
   const st = { day: validDay ? requestedDay : today, showPast: false };
 
   RW.mountShell('interviews');
 
-  const slotsOn = (ymd) => RW.ownSlots().filter((s) => RW.ymdOf(s.start) === ymd);
   const timePT = (iso) => RW.fmt(iso, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const minutesPT = (iso) => { const [h, m] = timePT(iso).split(':').map(Number); return h * 60 + m; };
   const label = (min) => { const h = Math.floor(min / 60), m = min % 60; return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -230,13 +230,15 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
   function renderDays() {
     $('#days').innerHTML = calendarDays(st.day).map((ymd) => {
       const noon = RW.ptToUtc(ymd, 12, 0);
-      const s = slotsOn(ymd).filter((x) => new Date(x.start) > RW.NOW);
-      const open = s.filter((x) => !x.bookedBy).length, booked = s.length - open;
+      const slots = slotsOn(ymd);
+      const upcoming = slots.filter((s) => new Date(s.start) > RW.NOW);
+      const open = upcoming.filter((s) => !s.bookedBy).length, booked = upcoming.length - open;
+      const expired = slots.filter((s) => !s.bookedBy && new Date(s.start) <= RW.NOW).length;
       const wd = RW.fmt(noon, { weekday: 'short' });
-      const dc = open ? `${open} open` : booked ? `<b>${booked} booked</b>` : '—';
+      const dc = open ? `${open} open` : booked ? `<b>${booked} booked</b>` : expired ? `${expired} expired` : '—';
       const dayLabel = ymd === today ? 'Today' : `${wd} ${RW.fmt(noon, { month: 'short' })}`;
       const fullDate = RW.fmt(noon, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-      return `<button type="button" class="day${/Sat|Sun/.test(wd) ? ' weekend' : ''}" data-day="${ymd}" aria-pressed="${ymd === st.day}" aria-label="${esc(fullDate)}, ${open} open, ${booked} booked">
+      return `<button type="button" class="day${/Sat|Sun/.test(wd) ? ' weekend' : ''}" data-day="${ymd}" aria-pressed="${ymd === st.day}" aria-label="${esc(fullDate)}, ${open} open, ${booked} booked${expired ? `, ${expired} expired` : ''}">
         <span class="dw">${esc(dayLabel)}</span><span class="dn">${esc(RW.fmt(noon, { day: 'numeric' }))}</span><span class="dc">${dc}</span></button>`;
     }).join('');
   }
@@ -260,13 +262,12 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
         cells.push(a
           ? `<a class="t booked" href="applicants?job=${encodeURIComponent(a.jobId)}#${esc(a.id)}" data-min="${m}" title="Booked by ${esc(a.name)} · ${esc(a.job.title)}" aria-label="${time}, booked by ${esc(a.name)}. Open applicant">${time}<small>${esc(a.name)}</small></a>`
           : `<span class="t booked" data-min="${m}">${time}<small>Booked</small></span>`);
-      } else if (s && !past) {
-        cells.push(`<button type="button" class="t open" data-slot="${esc(s.id)}" data-min="${m}" aria-label="${time}, open. Remove slot">${time}<small><span class="s-open">Open</span><span class="s-rm">Remove</span></small></button>`);
-      } else if (past && !s) {
-        /* Times that already passed today aren't offered at all. */
-        hiddenPast++;
+      } else if (s) {
+        const status = past ? 'Expired' : 'Open';
+        cells.push(`<button type="button" class="t removable ${past ? 'expired' : 'open'}" data-slot="${esc(s.id)}" data-min="${m}" aria-label="${time}, ${status.toLowerCase()}. Remove slot">${time}<small><span class="s-open">${status}</span><span class="s-rm">Remove</span></small></button>`);
       } else if (past) {
-        cells.push(`<button type="button" class="t past" data-min="${m}" disabled aria-label="${label(m)}, in the past">${label(m)}<small>${s ? 'Expired' : 'Past'}</small></button>`);
+        /* Times that already passed aren't offered as new slots. */
+        hiddenPast++;
       } else {
         cells.push(`<button type="button" class="t" data-min="${m}" aria-label="Add a slot at ${label(m)}"><span class="add">${ICON.plus}${label(m)}</span></button>`);
       }
@@ -320,7 +321,7 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
     renderTimes();
     if (!RW.reduceMotion) $$('.t').forEach((c, i) => { c.style.animation = `rowIn .3s var(--ease) ${Math.min(i, 12) * 12}ms both`; });
     const u = RW.url(); u.searchParams.set('day', st.day); history.replaceState(null, '', u);
-    $('#mDate').value = st.day; refreshManualEnd();
+    $('#mDate').value = st.day < today ? today : st.day; refreshManualEnd();
   });
 
   function refuse(cell, msg) {
@@ -332,12 +333,14 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
     if (!c || c.disabled) return;
     const m = Number(c.dataset.min);
     if (c.classList.contains('booked')) return; /* booked times link to the applicant */
-    if (c.classList.contains('open')) {
+    if (c.dataset.slot) {
       const r = RW.deleteSlot(c.dataset.slot);
       if (!r.ok) { refuse(c, r.message); return; }
       renderAll();
       ($(`.t[data-min="${m}"]`) || $('.day[aria-pressed="true"]')).focus();
-      RW.toast(`Removed ${label(m)} on ${RW.fmtDate(r.slot.start)}`, { undo: () => { const u = RW.createSlot(r.slot.start, r.slot.end); if (u.ok) renderAll(m); else RW.toast(u.message, { error: true }); } });
+      const message = `Removed ${label(m)} on ${RW.fmtDate(r.slot.start)}`;
+      if (new Date(r.slot.start) <= RW.NOW) { RW.toast(message); return; }
+      RW.toast(message, { undo: () => { const u = RW.createSlot(r.slot.start, r.slot.end); if (u.ok) renderAll(m); else RW.toast(u.message, { error: true }); } });
       return;
     }
     const start = RW.ptToUtc(st.day, Math.floor(m / 60), m % 60);
@@ -351,7 +354,7 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
   /* Manual entry goes through the same createSlot rules (30 minutes, future, no overlap). */
   const mDate = $('#mDate'), mStart = $('#mStart'), mEnd = $('#mEnd'), mErr = $('#mErr');
   const timeChangeError = 'Choose a time that occurs once in Pacific Time. Some times are skipped or repeated when clocks change.';
-  mDate.min = today; mDate.value = st.day;
+  mDate.min = today; mDate.value = st.day < today ? today : st.day;
   let endEdited = false;
   function syncManual() { mErr.textContent = ''; [mDate, mStart, mEnd].forEach((i) => i.removeAttribute('aria-invalid')); }
   function refreshManualEnd() {
@@ -407,6 +410,7 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
   });
 
   renderAll();
+  RW.onChange(() => renderAll());
   /* Bring the chosen day into view in the strip. */
   const sel = $('.day[aria-pressed="true"]'); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 })();

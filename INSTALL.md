@@ -186,7 +186,9 @@ npm run test:authoritative
 node tests/browser/round2.cjs
 ```
 
-CI installs Chromium with `npx playwright install --with-deps chromium` on Ubuntu. The scripts default to installed Edge on Windows and Playwright's Chromium on other platforms. Set `QA_BROWSER` to use another executable and `QA_OUTPUT` to give a run its own results directory under ignored `output/`. The HTTP smoke test runs one synchronized two-client race against the same local instance.
+CI installs Chromium with `npx playwright install --with-deps chromium` on Ubuntu. The scripts default to installed Edge on Windows and Playwright's Chromium on other platforms. Set `QA_BROWSER` to use another executable and `QA_OUTPUT` to give a run its own results directory under ignored `output/`. The confirmed audit regressions start their own local app with a temporary database and a controlled test clock. Run them with `node --test tests/browser/audit_confirmed.cjs` from the same environment as the installed Python requirements. `QA_PYTHON` can override the Python executable for this suite.
+
+The HTTP smoke test runs one synchronized two-client race against the same local instance.
 
 ```sh
 python tests/acceptance/http_smoke.py --base-url http://127.0.0.1:8080

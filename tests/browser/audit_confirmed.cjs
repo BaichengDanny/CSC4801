@@ -1,0 +1,277 @@
+/* Browser regressions for confirmed audit findings #13–#15, #17–#20, and #22. */
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { mkdtemp, rm, writeFile } = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { createInterface } = require('node:readline');
+const { after, before, test } = require('node:test');
+const { chromium } = require('playwright');
+const { postWithCsrf } = require('./session.cjs');
+
+const initialTime = '2030-01-02T17:00:00+00:00';
+const startTime = '2030-01-03T18:00:00Z';
+const nextTime = '2030-01-03T19:00:00Z';
+let temporary, clock, server, base, browser, accountNumber = 0;
+
+before(async () => {
+  temporary = await mkdtemp(path.join(os.tmpdir(), 'matchwork-audit-'));
+  clock = path.join(temporary, 'clock');
+  await writeFile(clock, initialTime);
+  // The clock and database live in the test directory. The app exposes no test routes.
+  server = spawn(process.env.QA_PYTHON || 'python', ['-c', `
+from datetime import datetime
+import logging
+from pathlib import Path
+import sys
+
+from werkzeug.serving import make_server
+from recruiting import create_app
+from recruiting.db import migrate
+
+app = create_app({
+    'DATABASE': sys.argv[1],
+    'SECRET_KEY': 'isolated-browser-test',
+    'NOW': lambda: datetime.fromisoformat(Path(sys.argv[2]).read_text()),
+})
+with app.app_context():
+    migrate()
+logging.getLogger('werkzeug').setLevel(logging.WARNING)
+server = make_server('127.0.0.1', 0, app, threaded=True)
+print(f'http://127.0.0.1:{server.server_port}', flush=True)
+server.serve_forever()
+`, path.join(temporary, 'audit.sqlite3'), clock], {
+    cwd: path.join(__dirname, '..', '..'), stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const lines = createInterface({ input: server.stdout });
+  [base] = await Promise.race([
+    once(lines, 'line'),
+    once(server, 'exit').then(([code]) => { throw new Error('Test server exited: ' + code); })
+  ]);
+  browser = await chromium.launch({ executablePath: process.env.QA_BROWSER });
+}, { timeout: 20000 });
+
+after(async () => {
+  await browser?.close();
+  if (server && server.exitCode === null && server.signalCode === null && server.pid) {
+    const exited = once(server, 'exit');
+    server.kill();
+    await exited;
+  }
+  if (temporary) await rm(temporary, { recursive: true, force: true });
+});
+
+async function post(context, route, data, status = 200) {
+  const response = await postWithCsrf(context, base, route, data);
+  assert.equal(response.status(), status, await response.text());
+  return response.json();
+}
+
+async function account(t, role, name) {
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  t.after(() => context.close());
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  await post(context, '/api/auth/register', {
+    email: `audit-${++accountNumber}@example.test`, password: 'DemoPass123!', role, name
+  }, 201);
+  return context;
+}
+
+async function pageAt(context, target) {
+  const page = await context.newPage();
+  await page.goto(base + target);
+  assert.equal(page.url(), base + target);
+  await page.locator('#mw-ready').waitFor({ state: 'attached', timeout: 5000 });
+  return page;
+}
+
+async function createJob(employer, data = {}) {
+  return (await post(employer, '/api/employer/jobs', { title: 'Audit engineer', body: 'Job details', ...data }, 201)).job;
+}
+
+async function apply(candidate, job) {
+  return (await post(candidate, '/api/candidate/applications', { jobId: job.id }, 201)).application;
+}
+
+function setStatus(employer, application, status = 'Interviewing') {
+  return post(employer, `/api/employer/applications/${application.id}/status`, { status });
+}
+
+async function createSlot(employer, start = startTime) {
+  const end = new Date(Date.parse(start) + 30 * 60000).toISOString();
+  return (await post(employer, '/api/employer/slots', { start, end }, 201)).slot;
+}
+
+async function submit(page, route, selector, status = 200) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === base + route && r.request().method() === 'POST', { timeout: 5000 }),
+    page.locator(selector).click()
+  ]);
+  assert.equal(response.status(), status, await response.text());
+  return response.json();
+}
+
+test('#13 employer interviews reflects bookings on polling and on focus', async t => {
+  const employer = await account(t, 'Employer', 'Employer One');
+  const candidate = await account(t, 'Candidate', 'First Candidate');
+  const other = await account(t, 'Candidate', 'Second Candidate');
+  const job = await createJob(employer);
+  const first = await apply(candidate, job), second = await apply(other, job);
+  await setStatus(employer, first);
+  await setStatus(employer, second);
+  const s1 = await createSlot(employer), s2 = await createSlot(employer, nextTime);
+  const page = await pageAt(employer, '/recruiter/interviews?day=2030-01-03');
+  await page.locator(`#times [data-slot="${s1.id}"]`).waitFor();
+  await post(candidate, `/api/candidate/applications/${first.id}/book`, { slotId: s1.id });
+  await page.locator('#ivs').getByText('First Candidate').waitFor({ timeout: 8000 });
+  assert.equal(await page.locator(`#times [data-slot="${s1.id}"]`).count(), 0);
+
+  await post(other, `/api/candidate/applications/${second.id}/book`, { slotId: s2.id });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('#ivs').getByText('Second Candidate').waitFor({ timeout: 2000 });
+  assert.equal(await page.locator('#times .booked').count(), 2);
+});
+
+test('#14 remove an expired unbooked slot from a past date, then delete its job', async t => {
+  await writeFile(clock, '2030-01-04T06:00:00+00:00');
+  try {
+    const employer = await account(t, 'Employer', 'Employer Two');
+    const job = await createJob(employer);
+    const slot = await createSlot(employer, '2030-01-04T07:00:00Z');
+    await writeFile(clock, '2030-01-04T08:30:00+00:00');
+    const page = await pageAt(employer, '/recruiter/interviews');
+    await page.getByRole('button', { name: /January 3, 2030, 0 open, 0 booked, 1 expired/ }).click({ timeout: 3000 });
+    const slotButton = `#times button[data-slot="${slot.id}"]`;
+    assert.match(await page.locator(slotButton).innerText(), /Expired/);
+    const result = await submit(page, `/api/employer/slots/${slot.id}/delete`, slotButton);
+    assert.ok(result.ok);
+    assert.equal(await page.locator(slotButton).count(), 0);
+    await page.goto(base + '/recruiter/jobs?id=' + job.id);
+    await page.locator('[data-act="delete"]').click();
+    await submit(page, `/api/employer/jobs/${job.id}/delete`, '[data-act="confirm-delete"]');
+  } finally {
+    await writeFile(clock, initialTime);
+  }
+});
+
+test('#15 booking one card clears that slot from the other card and allows a new selection', async t => {
+  const employer = await account(t, 'Employer', 'Employer Three');
+  const candidate = await account(t, 'Candidate', 'Booking Candidate');
+  const first = await apply(candidate, await createJob(employer, { title: 'First application' }));
+  const second = await apply(candidate, await createJob(employer, { title: 'Second application' }));
+  await setStatus(employer, first);
+  await setStatus(employer, second);
+  const s1 = await createSlot(employer), s2 = await createSlot(employer, nextTime);
+  const page = await pageAt(candidate, '/candidate/interviews');
+  for (const app of [first, second]) {
+    await page.locator(`#book-${app.id} label[data-slot="${s1.id}"]`).click();
+  }
+  await submit(page, `/api/candidate/applications/${first.id}/book`, `[data-confirm="${first.id}"]`);
+  const otherCard = page.locator(`#book-${second.id}`);
+  await otherCard.getByText('No time selected yet').waitFor({ timeout: 3000 });
+  assert.equal(await otherCard.locator('input:checked').count(), 0);
+  assert.ok(await otherCard.getByRole('button', { name: 'Confirm booking' }).isDisabled());
+  await otherCard.locator(`label[data-slot="${s2.id}"]`).click();
+  await submit(page, `/api/candidate/applications/${second.id}/book`, `[data-confirm="${second.id}"]`);
+});
+
+async function openJobEditor(employer, job) {
+  const page = await pageAt(employer, '/recruiter/jobs?id=' + job.id);
+  await page.locator('[data-act="edit"]').click();
+  return page;
+}
+
+test('#17 a job edit can clear optional Details and retain its Summary', async t => {
+  const employer = await account(t, 'Employer', 'Employer Four');
+  const summary = 'The description can consist of the summary alone.';
+  const job = await createJob(employer, { desc: summary, body: 'Old details' });
+  const page = await openJobEditor(employer, job);
+  await page.locator('#fBody').fill('  ');
+  const { job: saved } = await submit(page, '/api/employer/jobs/' + job.id, '#saveJob');
+  assert.equal(saved.desc, summary);
+  assert.equal(saved.body, summary);
+});
+
+test('#18 title-only edits preserve long descriptions on jobs created without summaries', async t => {
+  const employer = await account(t, 'Employer', 'Employer Five');
+  const description = 'x'.repeat(301);
+  const job = await createJob(employer, { body: description });
+  const page = await openJobEditor(employer, job);
+  await page.locator('#fTitle').fill('Edited title');
+  const { job: saved } = await submit(page, '/api/employer/jobs/' + job.id, '#saveJob');
+  assert.equal(saved.title, 'Edited title');
+  assert.equal(saved.desc, description.slice(0, 300));
+  assert.equal(saved.body, description);
+});
+
+async function paste(page, selector, text) {
+  const field = page.locator(selector);
+  await field.fill('');
+  await field.focus();
+  await page.keyboard.insertText(text);
+  const inserted = await field.inputValue();
+  assert.equal(inserted.length, text.length, 'Text entry was truncated');
+  assert.equal(inserted, text);
+}
+
+test('#19 a skill at the 80-character boundary is saved and matches the job', async t => {
+  const employer = await account(t, 'Employer', 'Employer Six');
+  const candidate = await account(t, 'Candidate', 'Skill Candidate');
+  const skill = '𐐨'.repeat(80);
+  const job = await createJob(employer, { skills: [skill] });
+  const page = await pageAt(candidate, '/candidate/profile');
+  await paste(page, '#skillInput', skill);
+  await page.locator('#skillInput').press('Enter');
+  const result = await submit(page, '/api/candidate/profile', '#skSave');
+  assert.deepEqual(result.profile.skills, [skill]);
+  assert.equal(result.snapshot.jobs.find(j => j.id === job.id).score, 100);
+});
+
+test('#20 resume and job Details persist at their full documented limits', async t => {
+  const employer = await account(t, 'Employer', 'Employer Seven');
+  const candidate = await account(t, 'Candidate', 'Resume Candidate');
+  const resume = '🙂'.repeat(50000), details = '🙂'.repeat(10000);
+  const profile = await pageAt(candidate, '/candidate/profile');
+  await profile.locator('#editResume').click();
+  await paste(profile, '#resumeInput', resume);
+  assert.equal(await profile.locator('#taCount').textContent(), '50,000 / 50,000');
+  const saved = await submit(profile, '/api/candidate/profile', '#saveResume');
+  assert.equal(saved.profile.resume, resume);
+
+  const job = await createJob(employer, { desc: 'Long description boundary' });
+  const page = await openJobEditor(employer, job);
+  await paste(page, '#fBody', details);
+  const result = await submit(page, '/api/employer/jobs/' + job.id, '#saveJob');
+  assert.equal(result.job.body, details);
+});
+
+test('#22 an open candidate dashboard refreshes counts, booking badge, and visible progress', async t => {
+  const employer = await account(t, 'Employer', 'Employer Eight');
+  const candidate = await account(t, 'Candidate', 'Dashboard Candidate');
+  const application = await apply(candidate, await createJob(employer));
+  const page = await pageAt(candidate, '/candidate/dashboard');
+  const counts = page.locator('.stat-num[data-count]');
+  assert.deepEqual(await counts.allTextContents(), ['1', '0', '0', '0']);
+  assert.equal(await page.locator('#ringNum').textContent(), '0%');
+  await setStatus(employer, application);
+  await post(candidate, '/api/candidate/profile', { skills: ['Python', 'SQL', 'Rust'] });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.locator('#ringNum', { hasText: '25%' }).waitFor({ timeout: 3000 });
+  assert.deepEqual(await counts.allTextContents(), ['1', '1', '0', '0']);
+  assert.equal(await page.locator('#bookBadge').textContent(), '1');
+  assert.ok(await page.locator('#bookBadge').evaluate(el => el.classList.contains('show')));
+  assert.match(await page.locator('#ringProgress').evaluate(el => el.style.strokeDasharray), /^72\.3/);
+  assert.equal(await page.locator('#ringProgress').evaluate(el => el.closest('svg').getAttribute('aria-label')),
+    'Profile 25% complete');
+
+  const slot = await createSlot(employer);
+  await post(candidate, `/api/candidate/applications/${application.id}/book`, { slotId: slot.id });
+  await setStatus(employer, application, 'Accepted');
+  await apply(candidate, await createJob(employer, { title: 'Second dashboard application' }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  assert.deepEqual(await counts.allTextContents(), ['2', '0', '1', '0']);
+  assert.equal(await page.locator('#bookBadge').textContent(), '0');
+  assert.ok(await page.locator('#bookBadge').evaluate(el => !el.classList.contains('show')));
+});

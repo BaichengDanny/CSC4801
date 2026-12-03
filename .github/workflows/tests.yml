@@ -66,6 +66,8 @@ jobs:
           QA_BASE_URL: http://127.0.0.1:8080
           QA_OUTPUT: output/ci/employer-identity
         run: node tests/browser/round2.cjs
+      - name: Confirmed audit issue browser regressions
+        run: node --test tests/browser/audit_confirmed.cjs
       - name: Actual HTTP booking concurrency
         run: python tests/acceptance/http_smoke.py --base-url http://127.0.0.1:8080
       - name: Unicode authoritative API regression

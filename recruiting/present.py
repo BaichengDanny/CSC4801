@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from flask import current_app
 
+from .jobs import JOB_SUMMARY_LIMIT
 from .matching import normalize_skills
 
 TINTS = (
@@ -58,7 +59,7 @@ def company_card(row):
 
 
 def job_card(row):
-    summary = row['summary'] or row['description'].split('\n', 1)[0]
+    summary = row['summary'] or row['description'].split('\n', 1)[0][:JOB_SUMMARY_LIMIT].rstrip()
     card = {
         'id': str(row['id']),
         'seq': row['id'],
