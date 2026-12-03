@@ -289,10 +289,19 @@ def update_job(job_id):
             'snapshot': _employer_payload(g.user)}
 
 
+def _delete_conflict(error):
+    if error.status != 409:
+        raise error
+    return {'ok': False, 'message': error.message, 'snapshot': _employer_payload(g.user)}, 409
+
+
 @bp.post('/employer/jobs/<int:job_id>/delete')
 @as_role('Employer')
 def delete_job(job_id):
-    jobs.delete_job(g.user, job_id)
+    try:
+        jobs.delete_job(g.user, job_id)
+    except DomainError as error:
+        return _delete_conflict(error)
     return {'ok': True, 'snapshot': _employer_payload(g.user)}
 
 
@@ -317,7 +326,10 @@ def create_slot():
 @bp.post('/employer/slots/<int:slot_id>/delete')
 @as_role('Employer')
 def delete_slot(slot_id):
-    scheduling.delete_slot(g.user, slot_id)
+    try:
+        scheduling.delete_slot(g.user, slot_id)
+    except DomainError as error:
+        return _delete_conflict(error)
     return {'ok': True}
 
 

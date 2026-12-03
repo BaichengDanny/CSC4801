@@ -213,10 +213,10 @@
       <div class="editor-head"><h2>${j ? 'Edit job' : 'Post a job'}</h2>${j ? RW.statusHTML(j.status) : ''}</div>
       <div class="form one">
         <div class="field"><label for="fTitle">Job title <i aria-hidden="true">*</i></label>
-          <input class="input" id="fTitle" name="title" maxlength="90" value="${esc(v.title)}" placeholder="e.g. Backend Engineer, Catalog API" aria-describedby="eTitle" required>
+          <input class="input" id="fTitle" name="title" value="${esc(v.title)}" placeholder="e.g. Backend Engineer, Catalog API" aria-describedby="eTitle" required>
           <span class="err" id="eTitle"></span></div>
         <div class="field"><label for="fLoc">Location</label>
-          <input class="input" id="fLoc" name="location" maxlength="60" value="${esc(v.locationSet === false ? '' : v.location)}" placeholder="City, state, or Remote"></div>
+          <input class="input" id="fLoc" name="location" value="${esc(v.locationSet === false ? '' : v.location)}" placeholder="City, state, or Remote"></div>
         <div class="field"><span class="lbl" id="lType">Job type</span>${seg('Job type', RW.JOB_TYPES, v.type)}</div>
         <div class="field"><label for="fDesc">Summary <i aria-hidden="true">*</i></label>
           <input class="input" id="fDesc" name="desc" value="${esc(v.desc)}" placeholder="One line on what this person will do" aria-describedby="eDesc hDesc" required>
@@ -380,7 +380,16 @@
       case 'confirm-delete': {
         if (!j) return;
         const res = RW.deleteJob(j.id);
-        if (!res.ok) { RW.toast(res.message, { error: true }); $('#confirmSlot').innerHTML = confirmHTML(j); return; }
+        if (!res.ok) {
+          RW.toast(res.message, { error: true });
+          const current = RW.job(j.id);
+          const panel = $('#confirmSlot');
+          if (current && panel && st.sel === j.id) {
+            panel.innerHTML = confirmHTML(current);
+            $('button', panel)?.focus();
+          }
+          return;
+        }
         const rows = visible(), idx = Math.max(0, rows.findIndex((x) => x.id === j.id));
         const row = $(`.lrow[data-id="${CSS.escape(j.id)}"]`, listEl);
         const finish = () => {

@@ -264,8 +264,6 @@
   .muted-link { font-size: 13px; font-weight: 500; }
   .signup { margin: 0; text-align: center; font-size: 14px; color: var(--muted-foreground); }
   .signup a { font-weight: 700; }
-  .legal { margin: 0; max-width: 400px; text-align: center; font-size: 12px; line-height: 1.6; color: var(--subtle-foreground); }
-  .legal a { color: var(--muted-foreground); }
 
   /* Toast */
   .toast {
@@ -408,7 +406,6 @@
       </section>
     </div>
 
-    <p class="legal" id="legal-note">By signing in, you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</p>
   </main>
 </div>
 
@@ -499,7 +496,6 @@
     // offline-demo controls are hidden instead of pretending to work.
     $("forgot-link").hidden = creating || location.protocol !== "file:";
     $("remember-row").hidden = creating || location.protocol !== "file:";
-    $("legal-note").firstChild.textContent = creating ? "By creating an account, you agree to our " : "By signing in, you agree to our ";
     password.autocomplete = creating ? "new-password" : "current-password";
     password.placeholder = creating ? "At least 8 characters" : "Enter your password";
     document.title = (creating ? c.signupTitle : "Sign in") + " · Matchwork";

@@ -202,9 +202,9 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
     const pr = prefs || { type: 'Full-time', remote: false };
     el.innerHTML = `<div class="sec-head"><div><h2>Edit profile</h2><p>Employers see your display name and skills on your applications.</p></div></div>
       <form class="form" id="basicsForm" novalidate style="margin-top:14px">
-        <div class="field"><label for="fName">Display name</label><input class="input r-sm" id="fName" value="${esc(p.name)}" maxlength="60" required aria-describedby="fNameErr"><span class="err" id="fNameErr" hidden>Enter a display name.</span></div>
-        <div class="field"><label for="fLoc">Location</label><input class="input r-sm" id="fLoc" value="${esc(p.location)}" maxlength="60" placeholder="City, state"></div>
-        <div class="field full"><label for="fHead">Headline</label><input class="input r-sm" id="fHead" value="${esc(p.headline)}" maxlength="90" placeholder="What you do, in one line"></div>
+        <div class="field"><label for="fName">Display name</label><input class="input r-sm" id="fName" value="${esc(p.name)}" required aria-describedby="fNameErr"><span class="err" id="fNameErr" hidden>Enter a display name.</span></div>
+        <div class="field"><label for="fLoc">Location</label><input class="input r-sm" id="fLoc" value="${esc(p.location)}" placeholder="City, state"></div>
+        <div class="field full"><label for="fHead">Headline</label><input class="input r-sm" id="fHead" value="${esc(p.headline)}" placeholder="What you do, in one line"></div>
         <div class="field"><span class="lbl" id="prefLbl">Job type you want</span>
           <div class="seg" id="segPref" role="group" aria-labelledby="prefLbl">${['Full-time', 'Contract', 'Any'].map((t) => `<button type="button" data-v="${t}" aria-pressed="${pr.type === t}">${t === 'Any' ? 'Either' : t}</button>`).join('')}</div></div>
         <div class="field"><span class="lbl">Location preference</span><label class="fp-check" style="padding-top:8px"><input type="checkbox" id="fRemote"${pr.remote ? ' checked' : ''}> Open to remote work</label></div>

@@ -335,7 +335,12 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
     if (c.classList.contains('booked')) return; /* booked times link to the applicant */
     if (c.dataset.slot) {
       const r = RW.deleteSlot(c.dataset.slot);
-      if (!r.ok) { refuse(c, r.message); return; }
+      if (!r.ok) {
+        const current = $(`.t[data-min="${m}"]`);
+        refuse(current, r.message);
+        if (current !== c) (current?.matches('a, button') ? current : $('.day[aria-pressed="true"]'))?.focus();
+        return;
+      }
       renderAll();
       ($(`.t[data-min="${m}"]`) || $('.day[aria-pressed="true"]')).focus();
       const message = `Removed ${label(m)} on ${RW.fmtDate(r.slot.start)}`;

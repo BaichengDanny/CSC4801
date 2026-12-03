@@ -309,7 +309,7 @@
   function validateJob(d) {
     const errors = {};
     if (!String(d.title || '').trim()) errors.title = 'Enter a job title.';
-    else if (String(d.title).trim().length > 90) errors.title = 'Keep the title under 90 characters.';
+    else if (Array.from(String(d.title).trim()).length > 150) errors.title = 'Use at most 150 characters for the title.';
     if (!String(d.desc || '').trim()) errors.desc = 'Enter a description so candidates know what the job is.';
     else if (Array.from(String(d.desc).trim()).length > 300) errors.desc = 'Use at most 300 characters for the summary.';
     if (Array.from(String(d.body || '').trim()).length > 10000) errors.body = 'Use at most 10,000 characters for the description.';
@@ -380,7 +380,10 @@
     if (live) {
       const res = api('POST', '/api/employer/jobs/' + encodeURIComponent(id) + '/delete');
       const error = failed(res, 'Could not delete the job');
-      if (error) return error;
+      if (error) {
+        if (res.status === 409 && res.data?.snapshot) acceptSnapshot(res.data.snapshot);
+        return error;
+      }
       acceptSnapshot(res.data.snapshot);
       return { ok: true, job: j };
     }
@@ -441,7 +444,10 @@
     if (live && !sl.bookedBy) {
       const res = api('POST', '/api/employer/slots/' + encodeURIComponent(id) + '/delete');
       const error = failed(res, 'Could not delete that time');
-      if (error) return error;
+      if (error) {
+        if (res.status === 409 && res.data?.snapshot) acceptSnapshot(res.data.snapshot);
+        return error;
+      }
       state.slots = state.slots.filter((item) => item.id !== id);
       persist();
       return { ok: true, slot: sl };
@@ -461,7 +467,7 @@
     const name = String(d.name == null ? state.company.name : d.name).trim();
     const about = String(d.about == null ? state.company.about : d.about).trim();
     if (!name) errors.name = 'Enter your company name.';
-    else if (name.length > 80) errors.name = 'Keep the name under 80 characters.';
+    else if (Array.from(name).length > 100) errors.name = 'Use at most 100 characters for the company name.';
     if (!about) errors.about = 'Enter a short description of your company.';
     else if (about.length > 800) errors.about = 'Keep the description under 800 characters.';
     if (Object.keys(errors).length) return fail(400, 'Fix the highlighted fields', { errors });

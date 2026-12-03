@@ -434,3 +434,30 @@ def test_request_size_limit_rejects_without_writes(app, people):
                            content_type='application/json')
     assert response.status_code == 413 and response.is_json
     assert snapshot() == before
+
+
+@pytest.mark.parametrize('offset', [
+    '+01:60', '+01:61', '+01:99', '-0160', '+01:00:60', '+24:00',
+])
+def test_invalid_offset_does_not_create_slot(app, people, offset):
+    from recruiting import jobs
+
+    employer = people['employer']
+    jobs.create_job(employer, 'Role', 'Description', [])
+    client = client_for(app, employer)
+    for start_offset, end_offset in ((offset, '+01:00'), ('+01:00', offset)):
+        assert_rejected(client, '/api/employer/slots', {
+            'start': '2032-01-10T10:00:00' + start_offset,
+            'end': '2032-01-10T10:30:00' + end_offset,
+        }, 400)
+    # Matching invalid offsets would preserve the duration if both were normalized.
+    assert_rejected(client, '/api/employer/slots', {
+        'start': '2032-01-10T10:00:00' + offset,
+        'end': '2032-01-10T10:30:00' + offset,
+    }, 400)
+    response = client.post('/api/employer/slots', json={
+        'start': '2032-01-10T10:00:00+01:59',
+        'end': '2032-01-10T10:30:00+0159',
+    })
+    assert response.status_code == 201
+    assert response.json['slot']['start'] == '2032-01-10T08:01:00+00:00'
