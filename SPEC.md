@@ -88,10 +88,10 @@ The public HTML pages check `/api/auth/me` before loading private data. API erro
 | POST `/api/employer/company` | Update `name`, `about`, `industry`, `size`, `location`, or `website` on the employer's company. |
 | POST `/api/employer/jobs` | Create an owned job with `title`, `body` or `desc`, and `skills`. Optional fields include `location`, `type`, and `status`. Return `201`, the job, and the employer snapshot. |
 | POST `/api/employer/jobs/<id>` | Partially edit an owned job. `desc` updates the summary and `body` updates the full description. An omitted field is preserved. If the request contains an invalid `type` or `status`, including an empty string or `null`, return `400` and reject the entire edit. Return the job and updated employer snapshot on success. |
-| POST `/api/employer/jobs/<id>/delete` | Delete an owned job and return an updated snapshot. Jobs with applications or slots return `409`. |
+| POST `/api/employer/jobs/<id>/delete` | Delete an owned job and return an updated snapshot. Jobs with applications or slots return `409` with the current employer snapshot. |
 | POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. A real change records an event. Return the updated application and employer snapshot. |
 | POST `/api/employer/slots` | Create a 30-minute slot from `start` and `end`, and return `201`. |
-| POST `/api/employer/slots/<id>/delete` | Delete an owned unbooked slot. Booked slots return `409`. |
+| POST `/api/employer/slots/<id>/delete` | Delete an owned unbooked slot. Booked slots return `409` with the current employer snapshot. |
 
 `prefs` contains a job `type` and a Boolean `remote` flag. Candidate job and slot cards carry the employer's ID. Job cards expose it as `owner` and `employerId`. Company records use that ID as the key, so identical company names still lead to the correct profiles and availability.
 

@@ -1,4 +1,5 @@
 """UTC availability and database-atomic interview booking."""
+import re
 from datetime import datetime, timezone
 
 from flask import current_app
@@ -13,11 +14,21 @@ def now_timestamp():
     return current_app.config['NOW']().timestamp()
 
 
+# fromisoformat normalizes overflowing offset minutes and seconds. Validate
+# the original components while retaining the basic and extended ISO forms.
+_OFFSET = re.compile(r'[+-]([0-9]{2})(?::?([0-9]{2}))?(?::?([0-9]{2})(?:[.,][0-9]+)?)?$')
+
+
 def parse_time(value):
     try:
         result = datetime.fromisoformat(value)
         if result.tzinfo is None or result.utcoffset() is None or result.microsecond:
             raise ValueError
+        if not value.endswith('Z'):
+            offset = _OFFSET.search(value)
+            if offset is None or any(int(part) >= limit for part, limit in
+                                     zip(offset.groups(default='0'), (24, 60, 60))):
+                raise ValueError
         # Validate the normalized date before persisting it; an offset can push
         # an otherwise valid local year beyond datetime's UTC rendering range.
         return int(result.astimezone(timezone.utc).timestamp())

@@ -136,6 +136,8 @@ The static route repair for [#23](https://github.com/BaichengDanny/CSC4801/issue
 
 The partial-edit repair for [#29](https://github.com/BaichengDanny/CSC4801/issues/29) rejects empty and null job types and statuses. Run `python -m pytest tests/unit/test_audit_job_partial_edit.py -q` to check that a rejected edit preserves the job and that an employer can explicitly reopen it.
 
+Round 3 repairs the README audit form references (#21), placeholder legal agreement on the account screen (#26), invalid interview timestamp offsets (#27), stale employer state after deletion conflicts (#31), and truncation of valid job, candidate, and company fields (#33). Regression coverage lives in `test_documentation.py`, `test_round2_contracts.py`, and `tests/browser/audit_confirmed.cjs`.
+
 **Next action:** review the confirmed audit fixes and their linked regression evidence. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns

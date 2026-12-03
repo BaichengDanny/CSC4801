@@ -1,4 +1,4 @@
-/* Browser regressions for confirmed audit findings #13–#15, #17–#20, and #22. */
+/* Browser regressions for confirmed course audit findings. */
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -274,4 +274,107 @@ test('#22 an open candidate dashboard refreshes counts, booking badge, and visib
   assert.deepEqual(await counts.allTextContents(), ['2', '0', '1', '0']);
   assert.equal(await page.locator('#bookBadge').textContent(), '0');
   assert.ok(await page.locator('#bookBadge').evaluate(el => !el.classList.contains('show')));
+});
+
+test('#26 sign-in and registration do not show placeholder legal agreements', async t => {
+  const context = await browser.newContext();
+  t.after(() => context.close());
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  const page = await context.newPage();
+  await page.goto(base + '/sign-in#candidate');
+  const submitLabel = page.locator('#submit-label');
+  for (const mode of [/sign in/i, /create/i]) {
+    assert.match(await submitLabel.innerText(), mode);
+    assert.equal(await page.getByText(/you agree to our/i).count(), 0);
+    assert.equal(await page.getByRole('link', { name: /terms of service|privacy policy/i }).count(), 0);
+    await page.locator('#signup-link').click();
+  }
+  assert.match(await submitLabel.innerText(), /sign in/i);
+});
+
+async function pauseEmployerRefresh(context) {
+  // Keep the UI snapshot stale until the delete response arrives. The server and
+  // candidate actions still run normally; this removes the timing race with polling.
+  await context.addInitScript(() => {
+    const setInterval = window.setInterval.bind(window);
+    window.setInterval = (callback, delay, ...args) =>
+      delay === 5000 ? 0 : setInterval(callback, delay, ...args);
+    window.addEventListener('focus', event => event.stopImmediatePropagation(), true);
+  });
+}
+
+test('#31 My Jobs shows the application that prevented deletion', async t => {
+  const employer = await account(t, 'Employer', 'Conflict Employer');
+  const candidate = await account(t, 'Candidate', 'New Applicant');
+  const job = await createJob(employer);
+  await pauseEmployerRefresh(employer);
+  const page = await pageAt(employer, '/recruiter/jobs?id=' + job.id);
+  await page.locator('[data-act="delete"]').click();
+  assert.match(await page.locator('#confirmSlot').innerText(), /no applicants or interview slots/);
+  await apply(candidate, job);
+
+  await submit(page, '/api/employer/jobs/' + job.id + '/delete', '[data-act="confirm-delete"]', 409);
+  const confirmation = page.locator('#confirmSlot');
+  await confirmation.getByText('It still has 1 application.', { exact: false }).waitFor({ timeout: 2000 });
+  assert.equal(await confirmation.locator('[data-act="confirm-delete"]').count(), 0);
+  assert.ok(await confirmation.getByRole('button', { name: 'Close posting' }).isVisible());
+  assert.match(await page.locator('.facts-line').innerText(), /1 applicant\b/);
+});
+
+test('#31 Interviews shows a booked slot immediately after a deletion conflict', async t => {
+  const employer = await account(t, 'Employer', 'Calendar Conflict Employer');
+  const candidate = await account(t, 'Candidate', 'Calendar Conflict Candidate');
+  const application = await apply(candidate, await createJob(employer));
+  await setStatus(employer, application);
+  const slot = await createSlot(employer);
+  await pauseEmployerRefresh(employer);
+  const page = await pageAt(employer, '/recruiter/interviews?day=2030-01-03');
+  const slotButton = `#times [data-slot="${slot.id}"]`;
+  await page.locator(slotButton).waitFor();
+  await post(candidate, '/api/candidate/applications/' + application.id + '/book', { slotId: slot.id });
+
+  await submit(page, '/api/employer/slots/' + slot.id + '/delete', slotButton, 409);
+  await page.locator('#ivs').getByText('Calendar Conflict Candidate').waitFor({ timeout: 2000 });
+  assert.equal(await page.locator(slotButton).count(), 0);
+  assert.equal(await page.locator('#times .booked').count(), 1);
+});
+
+test('#33 job, candidate and company forms save their documented field limits', async t => {
+  const employer = await account(t, 'Employer', 'Field Limits Employer');
+  const candidate = await account(t, 'Candidate', 'Field Limits Candidate');
+  const jobPage = await pageAt(employer, '/recruiter/jobs?new=1');
+  const title = '𐐨'.repeat(150), jobLocation = 'l'.repeat(120);
+  await paste(jobPage, '#fTitle', title);
+  await paste(jobPage, '#fLoc', jobLocation);
+  await jobPage.locator('#fDesc').fill('Job summary');
+  const { job } = await submit(jobPage, '/api/employer/jobs', '#saveJob', 201);
+  assert.equal(job.title, title);
+  assert.equal(job.location, jobLocation);
+
+  const profilePage = await pageAt(candidate, '/candidate/profile');
+  await profilePage.locator('#editBasics').click();
+  const name = '𐐨'.repeat(100), location = 'p'.repeat(120), headline = '𐐨'.repeat(160);
+  await paste(profilePage, '#fName', name);
+  await paste(profilePage, '#fLoc', location);
+  await paste(profilePage, '#fHead', headline);
+  const { profile } = await submit(profilePage, '/api/candidate/profile', '#basicsForm button[type=submit]');
+  assert.equal(profile.name, name);
+  assert.equal(profile.location, location);
+  assert.equal(profile.headline, headline);
+
+  const companyPage = await pageAt(employer, '/recruiter/company?edit=1');
+  const companyName = '𐐨'.repeat(100), industry = 'i'.repeat(80), headquarters = 'h'.repeat(120);
+  const sitePrefix = 'example.test/';
+  const website = sitePrefix + 'w'.repeat(200 - sitePrefix.length);
+  await paste(companyPage, '#fName', companyName);
+  await paste(companyPage, '#fIndustry', industry);
+  await paste(companyPage, '#fLoc', headquarters);
+  await paste(companyPage, '#fWeb', website);
+  await companyPage.locator('#fAbout').fill('Company description');
+  const { company } = await submit(companyPage, '/api/employer/company', '#form button[type=submit]');
+  assert.equal(company.name, companyName);
+  assert.equal(company.industry, industry);
+  assert.equal(company.location, headquarters);
+  assert.equal(company.website, website);
 });

@@ -137,15 +137,15 @@
       <div class="sec-head"><div><h2>Edit company profile</h2><p>Candidates see your name and description on every job you post.</p></div></div>
       <div class="form">
         <div class="field"><label for="fName">Company name <i aria-hidden="true">*</i></label>
-          <input class="input" id="fName" maxlength="80" value="${esc(c.name)}" aria-describedby="eName" required><span class="err" id="eName"></span></div>
+          <input class="input" id="fName" value="${esc(c.name)}" aria-describedby="eName" required><span class="err" id="eName"></span></div>
         <div class="field"><label for="fIndustry">Industry</label>
-          <input class="input" id="fIndustry" maxlength="60" value="${esc(c.industry)}" placeholder="e.g. Software"></div>
+          <input class="input" id="fIndustry" value="${esc(c.industry)}" placeholder="e.g. Software"></div>
         <div class="field"><label for="fSize">Company size</label>
           <select class="input" id="fSize"><option value="">Not shown</option>${RW.SIZES.map((s) => `<option${s === c.size ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
         <div class="field"><label for="fLoc">Headquarters</label>
-          <input class="input" id="fLoc" maxlength="60" value="${esc(c.location)}" placeholder="City, state"></div>
+          <input class="input" id="fLoc" value="${esc(c.location)}" placeholder="City, state"></div>
         <div class="field full"><label for="fWeb">Website</label>
-          <input class="input" id="fWeb" maxlength="100" value="${esc(c.website)}" placeholder="yourcompany.com" inputmode="url"></div>
+          <input class="input" id="fWeb" value="${esc(c.website)}" placeholder="yourcompany.com" inputmode="url"></div>
         <div class="field full"><label for="fAbout">Description <i aria-hidden="true">*</i></label>
           <textarea class="input" id="fAbout" rows="6" aria-describedby="eAbout aboutMeta" required>${esc(c.about)}</textarea>
           <div class="ta-meta" id="aboutMeta"><span>What you build and what it is like to work with you.</span><span id="count"></span></div>

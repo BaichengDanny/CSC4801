@@ -152,7 +152,7 @@ All requirement IDs refer to [final_project_spec/REQUIREMENTS.md](final_project_
 | FP-DOC-2 | Complete README with overview, demo accounts, test command, and requirement mapping | `README.md` | Every `FP-*` ID in `final_project_spec/REQUIREMENTS.md` mapped above with implementation and test evidence |
 | FP-DOC-3 | Single-command deterministic local demo reset and seed | `recruiting/seed.py` | `test_seed.py::test_seed_is_repeatable_and_covers_requirements`; `test_seed.py::test_reset_invalidates_existing_sessions_and_requires_confirmation`; `test_audit_fixes.py::test_seeded_interviews_are_in_pacific_business_hours` |
 | FP-TEST-1 | Non-interactive student-written unit suite covering every functional requirement | `tests/unit/`, `.github/workflows/tests.yml` | `python -m pytest tests/unit -q` (and `python tests/run_units.py --include-concurrency` for combined JS, parity, and concurrency checks) |
-| FP-SUB-1 | Permanent public `main` commit URL building and running from its own `Dockerfile` | `Dockerfile`, `INSTALL.md`, `.github/ISSUE_TEMPLATE/audit_bug_report.yml`, `.github/labels.yml` | Verified via Docker build/start/seed/test workflow and `.github/workflows/tests.yml`; final course submission links to the graded commit SHA on public `main` |
+| FP-SUB-1 | Permanent public `main` commit URL building and running from its own `Dockerfile` | `Dockerfile`, `INSTALL.md`, `.github/ISSUE_TEMPLATE/`, `.github/labels.yml` | Verified via Docker build/start/seed/test workflow and `.github/workflows/tests.yml`; final course submission links to the graded commit SHA on public `main` |
 
 ## Document Index
 
@@ -164,7 +164,7 @@ All requirement IDs refer to [final_project_spec/REQUIREMENTS.md](final_project_
 | [Course Requirements](final_project_spec/REQUIREMENTS.md) | Normative `FP-*` product and submission requirements |
 | [Docker Guidelines](final_project_spec/DOCKER.md) | Course Docker build and audit workflow |
 | [Peer Review Guide](final_project_spec/PEER_REVIEW.md) | Audit scope, reporting rules, and safety boundaries |
-| [Audit Issue Form](.github/ISSUE_TEMPLATE/audit_bug_report.yml) & [Labels](.github/labels.yml) | Repository templates for course peer review |
+| [Audit Issue Forms](.github/ISSUE_TEMPLATE/) & [Labels](.github/labels.yml) | Repository templates for course peer review |
 
 ## Known Limitations
 
