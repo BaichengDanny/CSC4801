@@ -8,6 +8,7 @@ from .matching import normalize_skills, score
 
 STATUSES = ('Pending', 'Interviewing', 'Rejected', 'Accepted')
 JOB_TYPES = ('Full-time', 'Part-time', 'Contract', 'Internship')
+JOB_SUMMARY_LIMIT = 300
 UNCHANGED = object()
 
 
@@ -41,7 +42,7 @@ def _job_values(title, description, skills):
 
 
 def _listing_values(listing):
-    summary = text_value(str(listing.get('summary') or ''), 'Job summary', 300, required=False)
+    summary = text_value(str(listing.get('summary') or ''), 'Job summary', JOB_SUMMARY_LIMIT, required=False)
     location = text_value(str(listing.get('location') or ''), 'Location', 120, required=False)
     job_type = listing.get('job_type') or 'Full-time'
     status = listing.get('posting_status') or 'Active'

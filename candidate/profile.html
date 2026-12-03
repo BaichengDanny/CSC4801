@@ -133,7 +133,7 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
             <div><h2 id="skills-title">Technical skills</h2><p>Your match score for every job is the share of its required skills you list here.</p></div>
           </div>
           <div class="skill-box r-md" id="skillBox">
-            <input id="skillInput" type="text" placeholder="Add a skill and press Enter" aria-label="Add a skill" aria-describedby="skNote" autocomplete="off" maxlength="40">
+            <input id="skillInput" type="text" placeholder="Add a skill and press Enter" aria-label="Add a skill" aria-describedby="skNote" autocomplete="off">
           </div>
           <p class="sk-note" id="skNote" aria-live="polite">Press Enter or comma to add. Capitals and duplicates do not matter.</p>
           <div class="suggest" id="suggest"></div>
@@ -246,6 +246,11 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
   function addSkill(raw) {
     const s = MW.live ? raw.trim() : raw.replace(/\s+/g, ' ').trim();
     if (!s) return;
+    if (Array.from(norm(s)).length > 80) {
+      note.textContent = 'Use at most 80 characters per skill.';
+      note.classList.add('warn');
+      return;
+    }
     const dup = draft.find((d) => norm(d) === norm(s));
     if (dup) { note.textContent = `${dup} is already in your skills.`; note.classList.add('warn'); return; }
     draft.push(s); note.textContent = `Added ${s}.`; note.classList.remove('warn');
@@ -319,14 +324,18 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
     }
     el.innerHTML = head + `<div class="field" style="margin-top:14px">
         <label for="resumeInput" class="sr">Resume text</label>
-        <textarea class="input r-md" id="resumeInput" maxlength="20000" spellcheck="true">${esc(p.resume)}</textarea>
+        <textarea class="input r-md" id="resumeInput" spellcheck="true">${esc(p.resume)}</textarea>
         <div class="ta-meta"><span>Plain text only. Saving replaces your current resume.</span><span id="taCount"></span></div>
       </div>
       <div class="resume-foot" style="justify-content:flex-end"><div class="btns"><button type="button" class="btn btn-quiet" id="cancelResume">Cancel</button><button type="button" class="btn btn-primary" id="saveResume">Save resume</button></div></div>`;
-    const ta = $('#resumeInput'), cnt = () => { $('#taCount').textContent = `${ta.value.length.toLocaleString()} / 20,000`; };
+    const ta = $('#resumeInput'), cnt = () => { $('#taCount').textContent = `${Array.from(ta.value).length.toLocaleString()} / 50,000`; };
     cnt(); ta.addEventListener('input', cnt);
     $('#cancelResume').addEventListener('click', () => { editingResume = false; renderResume(); $('#editResume').focus(); });
     $('#saveResume').addEventListener('click', () => {
+      if (Array.from(ta.value).length > 50000) {
+        MW.toast('Use at most 50,000 characters for your resume.', { error: true });
+        return;
+      }
       const saved = MW.updateProfile({ resume: ta.value });
       if (!saved.ok) { MW.toast(saved.message, { error: true }); return; }
       editingResume = false; renderResume(); renderRail();

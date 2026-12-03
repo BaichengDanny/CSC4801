@@ -1,6 +1,6 @@
 # Project guide for coding agents
 
-Last updated: 2026-12-02 (Asia/Shanghai).
+Last updated: 2026-12-03 (Asia/Shanghai).
 
 ## Purpose and current state
 
@@ -130,7 +130,9 @@ Security, tests, and documentation accompany each milestone; M6 and M7 consolida
 - If blocked, record the concrete cause and next action. Continue independent authorized work where possible.
 - Keep the guide concise. Put detailed design in `SPEC.md`, command instructions in `INSTALL.md`, and test mapping in `README.md`; use Git history for old progress.
 
-**Next action:** review the Issue #10 fix for `main` and its hosted checks. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
+The branch `codex/fix-audit-confirmed-issues` repairs #13–#15, #17–#20, and #22. [The browser regressions](tests/browser/audit_confirmed.cjs) exercise all eight fixes against an isolated local app. Run them with `node --test tests/browser/audit_confirmed.cjs`.
+
+**Next action:** review the confirmed audit fixes and their linked regression evidence. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns
 

@@ -957,28 +957,62 @@ html.mw-loading,html.mw-loading *{cursor:progress}
   /* "Mark all read" is wired by MW.renderNotifs(), which replaces the static notification markup. */
 
   /* ---------- Count-up + ring ---------- */
+  let animatingStats = false;
   function countTo(el, to, dur = 700) {
     if (reduceMotion) { el.textContent = to; return; }
     const from = Number(el.textContent) || 0, t0 = performance.now();
     const step = (t) => {
+      if (!animatingStats) return;
       const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
       el.textContent = Math.round(from + (to - from) * e);
       if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
-  function animateRing(pct) {
+  let ringTarget;
+  function renderProfileProgress(pct, animate) {
+    if (ringTarget === pct) return;
+    const initial = ringTarget === undefined;
+    ringTarget = pct;
     const C = 2 * Math.PI * 46;
     const ring = $('#ringProgress'), num = $('#ringNum');
-    requestAnimationFrame(() => { ring.style.strokeDasharray = `${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}`; });
-    if (reduceMotion) { num.textContent = pct + '%'; return; }
+    ring.closest('svg').setAttribute('aria-label', `Profile ${pct}% complete`);
+    const stroke = `${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}`;
+    if (!animate || reduceMotion) {
+      if (initial) ring.style.transition = 'none';
+      ring.style.strokeDasharray = stroke;
+      num.textContent = pct + '%';
+      if (initial) requestAnimationFrame(() => { ring.style.transition = ''; });
+      return;
+    }
     const t0 = performance.now();
     const step = (t) => {
+      if (ringTarget !== pct) return;
       const p = Math.min(1, (t - t0) / 1100), e = 1 - Math.pow(1 - p, 3);
       num.textContent = Math.round(pct * e) + '%';
       if (p < 1) requestAnimationFrame(step);
     };
-    requestAnimationFrame(step);
+    requestAnimationFrame(() => {
+      if (ringTarget !== pct) return;
+      ring.style.strokeDasharray = stroke;
+      step(performance.now());
+    });
+  }
+
+  function renderApplicationStats(animate) {
+    animatingStats = animate;
+    const applications = MW.state.applications;
+    const statuses = ['Interviewing', 'Accepted', 'Rejected'];
+    $$('.stat-num[data-count]').forEach((el, i) => {
+      const count = i === 0 ? applications.length : applications.filter((a) => a.status === statuses[i - 1]).length;
+      el.dataset.count = count;
+      if (animate) countTo(el, count, 800);
+      else el.textContent = count;
+    });
+    const waiting = MW.needsBooking().length;
+    const badge = $('#bookBadge');
+    badge.textContent = waiting;
+    badge.classList.toggle('show', waiting > 0);
   }
 
   /* ---------- Prevent dead links from jumping ---------- */
@@ -988,7 +1022,7 @@ html.mw-loading,html.mw-loading *{cursor:progress}
   });
 
   /* ---------- Shared data: profile, checklist, next interview, notifications ---------- */
-  function renderShared() {
+  function renderShared(animate = false) {
     const p = MW.state.profile;
     MY_SKILLS = p.skills; JOBS = MW.jobs();
     state.applied = new Set(MW.state.applications.map(a => a.jobId));
@@ -1003,7 +1037,8 @@ html.mw-loading,html.mw-loading *{cursor:progress}
     $('#checklist').innerHTML = comp.items.map((i) => i.done
       ? `<li>${done}${esc(i.label)}<span class="sr"> (complete)</span></li>`
       : `<li class="todo">${todo}<a href="${esc(i.href)}">${esc(i.label)}<span class="sr"> (not complete)</span></a></li>`).join('');
-    $('#ringProgress').closest('svg').setAttribute('aria-label', `Profile ${comp.pct}% complete`);
+    renderProfileProgress(comp.pct, animate);
+    renderApplicationStats(animate);
 
     const upcoming = MW.state.applications.filter((a) => a.slotId && new Date(MW.slot(a.slotId).start) >= MW.NOW)
       .sort((a, b) => new Date(MW.slot(a.slotId).start) - new Date(MW.slot(b.slotId).start));
@@ -1023,16 +1058,13 @@ html.mw-loading,html.mw-loading *{cursor:progress}
     }
     MW.renderNotifs();
   }
-  renderShared();
-  MW.onChange(renderShared);
+  renderShared(MW.firstVisit('dashboard'));
+  MW.onChange(() => renderShared());
   /* Resetting is only meaningful in the offline demo; the served site keeps data on the server. */
   if (MW.live) $('#resetDemo').remove();
   else $('#resetDemo').addEventListener('click', () => { MW.resetDemo(); location.reload(); });
 
   /* ---------- Init ---------- */
-  renderJobs(false);
-  updateSavedBadge(false);
-  { const n = MW.needsBooking().length, b = $('#bookBadge'); b.textContent = n; b.classList.toggle('show', n > 0); }
   // Scale the whole UI up on large screens so it fills the viewport like the 1456×819 design.
   const app = $('.app');
   const BASE_W = 1456, BASE_H = 819;
@@ -1043,19 +1075,6 @@ html.mw-loading,html.mw-loading *{cursor:progress}
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));
   (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(init);
   window.addEventListener('resize', () => requestAnimationFrame(init));
-  const appsAll = MW.state.applications;
-  $$('.stat-num[data-count]').forEach((el, i) => { el.dataset.count = i === 0 ? appsAll.length : appsAll.filter((a) => a.status === ['Interviewing', 'Accepted', 'Rejected'][i - 1]).length; });
-  if (MW.firstVisit('dashboard')) {
-    $$('.stat-num[data-count]').forEach((el) => countTo(el, Number(el.dataset.count), 800));
-    setTimeout(() => animateRing(MW.profileCompletion().pct), 150);
-  } else {
-    $$('.stat-num[data-count]').forEach((el) => { el.textContent = el.dataset.count; });
-    const pct = MW.profileCompletion().pct, ring = $('#ringProgress'), C = 2 * Math.PI * 46;
-    ring.style.transition = 'none';
-    ring.style.strokeDasharray = `${(C * pct / 100).toFixed(1)} ${C.toFixed(1)}`;
-    $('#ringNum').textContent = pct + '%';
-    requestAnimationFrame(() => { ring.style.transition = ''; });
-  }
 })();
 </script>
 <span id="mw-ready" hidden></span>

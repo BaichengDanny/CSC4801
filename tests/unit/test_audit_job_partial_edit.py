@@ -42,3 +42,21 @@ def test_explicit_invalid_description_rejects_the_entire_edit(app, people, descr
 
     assert response.status_code == 400
     assert jobs.job(owner, job['id']) == job
+
+
+def test_derived_summary_of_long_description_can_be_sent_back_on_edit(app, people):
+    client = app.test_client()
+    login(client, 'north@example.test', 'Employer')
+    details = '𐐨' * 301 + '\nSecond line'
+    created = client.post('/api/employer/jobs', json={'title': 'Engineer', 'body': details})
+    assert created.status_code == 201
+    card = created.json['job']
+    assert card['desc'] == '𐐨' * 300
+    assert card['body'] == details
+
+    saved = client.post(f'/api/employer/jobs/{card["id"]}', json={
+        'title': 'Updated Engineer', 'desc': card['desc'], 'body': card['body'],
+    })
+    assert saved.status_code == 200
+    assert saved.json['job']['title'] == 'Updated Engineer'
+    assert saved.json['job']['body'] == details
