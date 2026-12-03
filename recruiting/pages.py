@@ -22,6 +22,8 @@ def health():
 def send_ui(base, filename):
     base = base.resolve()
     relative = Path(filename)
+    if not relative.name or '\x00' in filename:
+        abort(404)
     if relative.suffix == '':
         relative = relative.with_suffix('.html')
     target = (base / relative).resolve()

@@ -1,3 +1,6 @@
+import pytest
+
+
 def login(client, email, role):
     return client.post('/api/auth/login', json={'email': email, 'password': 'DemoPass123!', 'role': role})
 
@@ -16,6 +19,15 @@ def test_sign_in_page_and_static_files_are_served(app):
     assert client.get('/recruiter/jobs').status_code == 200
     assert client.get('/candidate/../recruiting/accounts.py').status_code == 404
     assert client.get('/shared/../../.env.example').status_code == 404
+
+
+@pytest.mark.parametrize('portal', ['candidate', 'recruiter', 'shared'])
+@pytest.mark.parametrize('filename', ['%2e', 'dashboard%00.html'])
+def test_malformed_static_paths_return_not_found(app, portal, filename):
+    app.config['PROPAGATE_EXCEPTIONS'] = False
+    response = app.test_client().get(f'/{portal}/{filename}')
+    assert response.status_code == 404
+    assert response.json['ok'] is False
 
 
 def test_api_register_starts_a_session(app):
