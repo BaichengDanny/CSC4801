@@ -44,8 +44,8 @@ def _job_values(title, description, skills):
 def _listing_values(listing):
     summary = text_value(str(listing.get('summary') or ''), 'Job summary', JOB_SUMMARY_LIMIT, required=False)
     location = text_value(str(listing.get('location') or ''), 'Location', 120, required=False)
-    job_type = listing.get('job_type') or 'Full-time'
-    status = listing.get('posting_status') or 'Active'
+    job_type = listing.get('job_type')
+    status = listing.get('posting_status')
     if job_type not in JOB_TYPES:
         raise DomainError(400, 'Choose a job type.')
     if status not in ('Active', 'Closed'):
@@ -56,7 +56,12 @@ def _listing_values(listing):
 def create_job(actor, title, description, skills, *, listing=None):
     require_role(actor, 'Employer')
     title, description, skills = _job_values(title, description, skills)
-    details = _listing_values(listing or {})
+    listing = listing or {}
+    details = _listing_values({
+        **listing,
+        'job_type': listing.get('job_type') or 'Full-time',
+        'posting_status': listing.get('posting_status') or 'Active',
+    })
     with transaction() as db:
         job_id = db.execute(
             'INSERT INTO jobs(employer_id,title,description,created_at,summary,location,job_type,posting_status) '

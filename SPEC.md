@@ -87,7 +87,7 @@ The public HTML pages check `/api/auth/me` before loading private data. API erro
 | GET `/api/employer/bootstrap` | Return the employer's company, jobs, ranked applicants, and slots. Applicant cards include name, headline, location, email, and skills. Applications carry score, rank, status, and the timeline. Resume text stays private. |
 | POST `/api/employer/company` | Update `name`, `about`, `industry`, `size`, `location`, or `website` on the employer's company. |
 | POST `/api/employer/jobs` | Create an owned job with `title`, `body` or `desc`, and `skills`. Optional fields include `location`, `type`, and `status`. Return `201`, the job, and the employer snapshot. |
-| POST `/api/employer/jobs/<id>` | Partially edit an owned job. `desc` updates the summary and `body` updates the full description. An omitted field is preserved. Return the job and updated employer snapshot. |
+| POST `/api/employer/jobs/<id>` | Partially edit an owned job. `desc` updates the summary and `body` updates the full description. An omitted field is preserved. If the request contains an invalid `type` or `status`, including an empty string or `null`, return `400` and reject the entire edit. Return the job and updated employer snapshot on success. |
 | POST `/api/employer/jobs/<id>/delete` | Delete an owned job and return an updated snapshot. Jobs with applications or slots return `409`. |
 | POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. A real change records an event. Return the updated application and employer snapshot. |
 | POST `/api/employer/slots` | Create a 30-minute slot from `start` and `end`, and return `201`. |

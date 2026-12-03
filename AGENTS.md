@@ -134,6 +134,8 @@ The branch `codex/fix-audit-confirmed-issues` repairs #13–#15, #17–#20, and 
 
 The static route repair for [#23](https://github.com/BaichengDanny/CSC4801/issues/23) returns HTTP 404 for malformed filenames. The API unit suite covers both candidate and employer portals and shared assets.
 
+The partial-edit repair for [#29](https://github.com/BaichengDanny/CSC4801/issues/29) rejects empty and null job types and statuses. Run `python -m pytest tests/unit/test_audit_job_partial_edit.py -q` to check that a rejected edit preserves the job and that an employer can explicitly reopen it.
+
 **Next action:** review the confirmed audit fixes and their linked regression evidence. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns
