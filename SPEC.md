@@ -161,7 +161,7 @@ For two eligible candidates requesting the same future slot, the next writer rea
 - The server sends a same-origin Content Security Policy with exceptions for inline page scripts and Google Fonts. It also sends `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`. Authenticated responses and HTML use `Cache-Control: no-store`, as does the CSRF token endpoint.
 - Each POST, including one with no body, requires the current session's `X-CSRF-Token`. Login and registration get it from `/api/auth/csrf`. The portals get the current token from `/api/auth/me` when they open.
 - The server limits email to 254 characters, display and company names to 100, job titles to 150, and job and company descriptions to 10,000. The resume limit is 50,000. Text fields checked by the shared service validator reject NUL characters. These fields, skill strings, and registration passwords reject isolated Unicode surrogate code points with `400`. See the API section for the request-size limit.
-- Static files resolve within the portal and shared asset directories. A path outside these directories returns `404`.
+- Static files resolve within the portal and shared asset directories. Paths without a filename, paths containing a NUL character, and paths outside those directories return `404`.
 - Demo credentials are synthetic. `.env.example` contains placeholders. Local databases and secrets stay out of Git. The test fixture uses a temporary SQLite database and a fixed clock, and unit tests run without external services.
 
 ## Optional AI Features and Data Flow

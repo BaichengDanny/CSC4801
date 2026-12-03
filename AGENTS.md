@@ -132,6 +132,8 @@ Security, tests, and documentation accompany each milestone; M6 and M7 consolida
 
 The branch `codex/fix-audit-confirmed-issues` repairs #13–#15, #17–#20, and #22. [The browser regressions](tests/browser/audit_confirmed.cjs) exercise all eight fixes against an isolated local app. Run them with `node --test tests/browser/audit_confirmed.cjs`.
 
+The static route repair for [#23](https://github.com/BaichengDanny/CSC4801/issues/23) returns HTTP 404 for malformed filenames. The API unit suite covers both candidate and employer portals and shared assets.
+
 **Next action:** review the confirmed audit fixes and their linked regression evidence. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns
