@@ -11,12 +11,12 @@
   /* In a bundled preview, pages are supplied in window.__RW_PAGES. */
   const BUNDLE = !!window.__RW_PAGES;
   let csrfToken;
-  function api(method, path, payload) {
+  function api(method, path, payload, token = csrfToken) {
     const xhr = new XMLHttpRequest();
     xhr.open(method, path, false);
     xhr.withCredentials = true;
     if (payload !== undefined) xhr.setRequestHeader('Content-Type', 'application/json');
-    if (method === 'POST' && csrfToken) xhr.setRequestHeader('X-CSRF-Token', csrfToken);
+    if (method === 'POST' && token) xhr.setRequestHeader('X-CSRF-Token', token);
     xhr.send(payload === undefined ? null : JSON.stringify(payload));
     let data = null;
     try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch (e) { data = { message: 'Unexpected response' }; }
@@ -48,7 +48,20 @@
       const a = e.target.closest && e.target.closest('a[href^="/sign-in"]');
       if (!a) return;
       e.preventDefault();
-      api('POST', '/api/auth/logout');
+      let result;
+      try {
+        const token = api('GET', '/api/auth/csrf');
+        if (token.status === 200 && token.data?.csrfToken) {
+          result = api('POST', '/api/auth/logout', undefined, token.data.csrfToken);
+        }
+      } catch {
+        // A network failure leaves the logout result unknown.
+      }
+      const signedOut = result?.status === 200 && result.data?.ok === true;
+      if (!signedOut && result?.status !== 401) {
+        toast(result?.data?.message || 'Could not log out. Please try again.', { error: true });
+        return;
+      }
       location.href = a.getAttribute('href');
     }, true);
   }

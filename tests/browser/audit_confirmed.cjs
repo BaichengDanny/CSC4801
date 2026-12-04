@@ -504,3 +504,78 @@ test('#69 stale Undo does not overwrite a later status decision', async t => {
   assert.equal(row.status, 'Accepted');
   assert.match(await page.locator('.toast-wrap .toast-msg').textContent(), /already changed/i);
 });
+
+async function clickLogout(page) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === base + '/api/auth/logout' && r.request().method() === 'POST',
+      { timeout: 5000 }),
+    page.locator('a.logout').click()
+  ]);
+  return response.status();
+}
+
+for (const [role, portal] of [['Candidate', 'candidate'], ['Employer', 'recruiter']]) {
+  test(`#36 ${role} logout revokes the session after sign-in in another tab`, async t => {
+    const context = await account(t, role, `${role} Logout Test`);
+    const dashboard = `/${portal}/dashboard`;
+    const signIn = `/sign-in#${portal}`;
+    const original = await pageAt(context, dashboard);
+    const before = await (await context.request.get(base + '/api/auth/me')).json();
+
+    const second = await context.newPage();
+    await second.goto(base + signIn);
+    await second.locator('#email').fill(before.email);
+    await second.locator('#password').fill('DemoPass123!');
+    await submit(second, '/api/auth/login', '#submit-btn');
+    await second.waitForURL(base + dashboard);
+    const afterSignIn = await (await context.request.get(base + '/api/auth/me')).json();
+    assert.notEqual(afterSignIn.csrfToken, before.csrfToken);
+
+    assert.equal(await clickLogout(original), 200);
+    await original.waitForURL(base + signIn);
+    assert.equal((await context.request.get(base + '/api/auth/me')).status(), 401);
+  });
+}
+
+test('#36 a refused logout shows the error and keeps the portal open', async t => {
+  const context = await account(t, 'Candidate', 'Candidate Logout Failure');
+  const dashboard = '/candidate/dashboard';
+  const page = await pageAt(context, dashboard);
+  const message = 'Your form expired. Reload the page and try again.';
+  await page.route(base + '/api/auth/logout', route => route.continue({
+    headers: { ...route.request().headers(), 'x-csrf-token': 'stale-test-token' }
+  }));
+
+  assert.equal(await clickLogout(page), 403);
+  const toast = page.locator('.toast-msg');
+  assert.equal(await toast.textContent({ timeout: 2500 }), message);
+  assert.ok(await toast.isVisible());
+  assert.equal(page.url(), base + dashboard);
+  assert.equal((await context.request.get(base + '/api/auth/me')).status(), 200);
+});
+
+test('#37 reopening and saving a resume preserves its leading line breaks', async t => {
+  const context = await account(t, 'Candidate', 'Resume Line Breaks Candidate');
+  const me = await (await context.request.get(base + '/api/auth/me')).json();
+  const resumeUrl = `${base}/api/candidate/${me.id}/resume`;
+  const readResume = async () => {
+    const response = await context.request.get(resumeUrl);
+    assert.equal(response.status(), 200);
+    return (await response.json()).resume;
+  };
+  const page = await pageAt(context, '/candidate/profile');
+  const input = page.locator('#resumeInput');
+  const resume = '\n\nExperience\nResearch & development\n';
+
+  await page.locator('#editResume').click();
+  await input.fill(resume);
+  await submit(page, '/api/candidate/profile', '#saveResume');
+  assert.equal(await readResume(), resume);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.locator('#editResume').click();
+    assert.equal(await input.inputValue(), resume);
+    await submit(page, '/api/candidate/profile', '#saveResume');
+    assert.equal(await readResume(), resume);
+  }
+});
