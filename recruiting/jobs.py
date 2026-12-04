@@ -42,8 +42,12 @@ def _job_values(title, description, skills):
 
 
 def _listing_values(listing):
-    summary = text_value(str(listing.get('summary') or ''), 'Job summary', JOB_SUMMARY_LIMIT, required=False)
-    location = text_value(str(listing.get('location') or ''), 'Location', 120, required=False)
+    if 'summary' in listing and listing.get('summary') is not None and not isinstance(listing.get('summary'), str):
+        raise DomainError(400, 'Job summary must be text.')
+    if 'location' in listing and listing.get('location') is not None and not isinstance(listing.get('location'), str):
+        raise DomainError(400, 'Location must be text.')
+    summary = text_value(listing.get('summary') or '', 'Job summary', JOB_SUMMARY_LIMIT, required=False)
+    location = text_value(listing.get('location') or '', 'Location', 120, required=False)
     job_type = listing.get('job_type')
     status = listing.get('posting_status')
     if job_type not in JOB_TYPES:

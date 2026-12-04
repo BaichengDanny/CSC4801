@@ -105,7 +105,7 @@
 (() => {
   'use strict';
   const { $, $$, esc, ICON } = RW;
-  const MAX = 800;
+  const MAX = 10000;
   const st = { mode: RW.params().get('edit') ? 'edit' : 'view', dirty: false };
 
   RW.mountShell('company');
@@ -173,8 +173,8 @@
     $('#live').hidden = st.mode !== 'edit';
   }
   function renderCount() {
-    const n = $('#fAbout').value.trim().length, el = $('#count');
-    el.textContent = `${n} / ${MAX}`;
+    const n = Array.from($('#fAbout').value.trim()).length, el = $('#count');
+    el.textContent = `${n.toLocaleString()} / ${MAX.toLocaleString()}`;
     el.classList.toggle('over', n > MAX);
   }
 
@@ -199,7 +199,7 @@
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const d = draft();
-      if (d.about.length > MAX) { showErrors({ about: `Keep the description under ${MAX} characters.` }); return; }
+      if (Array.from(d.about).length > MAX) { showErrors({ about: `Keep the description under ${MAX.toLocaleString()} characters.` }); return; }
       const res = RW.updateCompany({ name: d.name, industry: d.industry, size: d.size, location: d.location, website: d.website.replace(/^https?:\/\//, ''), about: d.about });
       if (!res.ok) { showErrors(res.errors || {}); if (!res.errors) RW.toast(res.message, { error: true }); return; }
       st.dirty = false; st.mode = 'view'; render(true); syncURL(); renderRoles();

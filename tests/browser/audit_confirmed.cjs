@@ -579,3 +579,27 @@ test('#37 reopening and saving a resume preserves its leading line breaks', asyn
     assert.equal(await readResume(), resume);
   }
 });
+
+test('#40/#47 company profile saves descriptions up to the documented 10,000 limit', async t => {
+  const employer = await account(t, 'Employer', 'Long About Employer');
+  const page = await pageAt(employer, '/recruiter/company?edit=1');
+  const about = 'A'.repeat(1000);
+  await page.locator('#fAbout').fill(about);
+  assert.match(await page.locator('#count').textContent(), /1,000 \/ 10,000/);
+  const { company } = await submit(page, '/api/employer/company', '#form button[type=submit]');
+  assert.equal(company.about, about);
+});
+
+test('#38 editing a catalog company size keeps the seeded bucket selected', async t => {
+  const employer = await account(t, 'Employer', 'Size Bucket Employer');
+  await post(employer, '/api/employer/company', {
+    name: 'Size Bucket Employer',
+    about: 'Preserves catalog sizes.',
+    industry: 'Software',
+    size: '201–500 employees',
+  });
+  const page = await pageAt(employer, '/recruiter/company?edit=1');
+  assert.equal(await page.locator('#fSize').inputValue(), '201–500 employees');
+  const { company } = await submit(page, '/api/employer/company', '#form button[type=submit]');
+  assert.equal(company.size, '201–500 employees');
+});
