@@ -276,7 +276,14 @@
     $('#cal-title').textContent = new Date(Date.UTC(y, m, 15)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
     $('#calPrev').disabled = mi === 0; $('#calNext').disabled = mi === months.length - 1;
     const ivDays = new Map(), openDays = new Set();
-    MW.state.applications.forEach((a) => { if (a.slotId) { const s = MW.slot(a.slotId); ivDays.set(MW.dayKey(s.start), new Date(s.start) < MW.NOW); } });
+    /* A day stays green while any booked interview that day is still upcoming. */
+    MW.state.applications.forEach((a) => {
+      if (!a.slotId) return;
+      const s = MW.slot(a.slotId);
+      const key = MW.dayKey(s.start);
+      const past = new Date(s.start) < MW.NOW;
+      ivDays.set(key, ivDays.has(key) ? (ivDays.get(key) && past) : past);
+    });
     MW.state.applications.filter((a) => a.status === 'Interviewing' && !a.slotId).forEach((a) => MW.openSlotsFor(a).forEach((s) => openDays.add(MW.dayKey(s.start))));
     const first = new Date(Date.UTC(y, m, 1)), startDow = first.getUTCDay(), dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
     const today = MW.dayKey(MW.NOW);

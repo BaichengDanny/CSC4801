@@ -138,7 +138,9 @@ The partial-edit repair for [#29](https://github.com/BaichengDanny/CSC4801/issue
 
 Round 3 repairs the README audit form references (#21), placeholder legal agreement on the account screen (#26), invalid interview timestamp offsets (#27), stale employer state after deletion conflicts (#31), and truncation of valid job, candidate, and company fields (#33). Regression coverage lives in `test_documentation.py`, `test_round2_contracts.py`, and `tests/browser/audit_confirmed.cjs`.
 
-**Next action:** review the confirmed audit fixes and their linked regression evidence. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
+Round 4 repairs stale applicant Undo overwrites (#69), IDN email login across browsers (#68), sign-in `maxlength` UTF-16 truncation (#66), overflowing `If-Modified-Since` 500s (#65), same-day calendar marker loss (#64), and unhittable 80-character skill Remove controls (#62). Regression coverage lives in `tests/unit/test_audit_round4.py` and `tests/browser/audit_confirmed.cjs`.
+
+**Next action:** merge the Round 4 audit repair PR after hosted checks, then post the permanent-commit score requests. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns
 

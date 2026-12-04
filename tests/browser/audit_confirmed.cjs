@@ -378,3 +378,129 @@ test('#33 job, candidate and company forms save their documented field limits', 
   assert.equal(company.location, headquarters);
   assert.equal(company.website, website);
 });
+
+test('#66 sign-in name and company accept 100 Unicode code points', async t => {
+  const page = await (await browser.newContext({ reducedMotion: 'reduce' })).newPage();
+  t.after(() => page.context().close());
+  await page.route('**/*', route =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  const sample = '𐐨'.repeat(100);
+  await page.goto(base + '/sign-in#signup');
+  await page.locator('#name').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#name').getAttribute('maxlength'), null);
+  assert.equal(await page.locator('#company').getAttribute('maxlength'), null);
+  await page.locator('#name').click();
+  await page.keyboard.insertText(sample + 'x');
+  assert.equal(await page.locator('#name').evaluate(el => Array.from(el.value).length), 101);
+  await page.locator('#name').fill(sample);
+  assert.equal(await page.locator('#name').evaluate(el => Array.from(el.value).length), 100);
+  const registered = await page.evaluate(async ({ email, password, name }) => {
+    const csrf = await (await fetch('/api/auth/csrf', { credentials: 'same-origin' })).json();
+    const response = await fetch('/api/auth/register', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf.csrfToken },
+      body: JSON.stringify({ email, password, role: 'Candidate', name }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, { email: `limits66-${Date.now()}@example.test`, password: 'DemoPass123!', name: sample });
+  assert.equal(registered.status, 201);
+  assert.equal(registered.body.name, sample);
+});
+
+test('#62 an 80-character skill keeps its Remove control hittable', async t => {
+  const candidate = await account(t, 'Candidate', 'Long Skill Candidate');
+  const skill = 'k'.repeat(80);
+  await post(candidate, '/api/candidate/profile', { name: 'Long Skill Candidate', skills: ['python', skill] });
+  const page = await pageAt(candidate, '/candidate/profile');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const desktop = await page.evaluate(() => {
+    const chip = [...document.querySelectorAll('#skillBox .sk')]
+      .find(node => (node.querySelector('.sk-label')?.textContent || '').length >= 80);
+    const btn = chip.querySelector('button');
+    const box = document.querySelector('#skillBox').getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const top = document.elementFromPoint(cx, cy);
+    return {
+      outside: cx > box.right || r.right > box.right + 1,
+      hittable: !!(top && (top === btn || btn.contains(top))),
+    };
+  });
+  assert.equal(desktop.outside, false);
+  assert.equal(desktop.hittable, true);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const phone = await page.evaluate(() => {
+    const chip = [...document.querySelectorAll('#skillBox .sk')]
+      .find(node => (node.querySelector('.sk-label')?.textContent || '').length >= 80);
+    const btn = chip.querySelector('button');
+    const r = btn.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const top = document.elementFromPoint(cx, cy);
+    return {
+      offscreen: cx > window.innerWidth || cx < 0,
+      hittable: !!(top && (top === btn || btn.contains(top))),
+    };
+  });
+  assert.equal(phone.offscreen, false);
+  assert.equal(phone.hittable, true);
+});
+
+test('#64 same-day future booking keeps the green calendar marker', async t => {
+  const employer = await account(t, 'Employer', 'Calendar Marker Employer');
+  const candidate = await account(t, 'Candidate', 'Calendar Marker Candidate');
+  const first = await createJob(employer, { title: 'Marker A' });
+  const second = await createJob(employer, { title: 'Marker B' });
+  const appA = await apply(candidate, first);
+  const appB = await apply(candidate, second);
+  await setStatus(employer, appA);
+  await setStatus(employer, appB);
+  const near = await createSlot(employer, '2030-01-02T17:00:30Z');
+  const later = await createSlot(employer, '2030-01-02T19:00:00Z');
+  await post(candidate, `/api/candidate/applications/${appA.id}/book`, { slotId: near.id });
+  await post(candidate, `/api/candidate/applications/${appB.id}/book`, { slotId: later.id });
+  await writeFile(clock, '2030-01-02T17:01:00+00:00');
+  const page = await pageAt(candidate, '/candidate/interviews');
+  const marker = await page.evaluate(() => {
+    const today = [...document.querySelectorAll('#cal .c')].find(node => node.classList.contains('today'));
+    return {
+      hasIv: !!today?.classList.contains('iv'),
+      hasIvpast: !!today?.classList.contains('ivpast'),
+      upcoming: document.querySelectorAll('[aria-labelledby="up-title"] .ivr').length,
+      past: document.querySelectorAll('[aria-labelledby="past-title"] .ivr').length,
+    };
+  });
+  assert.equal(marker.upcoming, 1);
+  assert.equal(marker.past, 1);
+  assert.equal(marker.hasIv, true);
+  assert.equal(marker.hasIvpast, false);
+});
+
+test('#69 stale Undo does not overwrite a later status decision', async t => {
+  const employerA = await account(t, 'Employer', 'Undo Gate Employer');
+  const employerB = await browser.newContext({ reducedMotion: 'reduce' });
+  t.after(() => employerB.close());
+  await employerB.route('**/*', route =>
+    new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  const me = await (await employerA.request.get(base + '/api/auth/me')).json();
+  await post(employerB, '/api/auth/login', {
+    email: me.email, password: 'DemoPass123!', role: 'Employer',
+  });
+  const candidate = await account(t, 'Candidate', 'Undo Gate Candidate');
+  const job = await createJob(employerA, { title: 'Undo Gate Job' });
+  const application = await apply(candidate, job);
+  const page = await pageAt(employerA, `/recruiter/applicants?job=${job.id}#${application.id}`);
+  await page.locator(`.lrow[data-app="${application.id}"]`).first().click().catch(() => {});
+  await page.locator('.status-grid button[data-v="Interviewing"]').click();
+  await page.locator('.toast-wrap .toast.show button').waitFor({ state: 'visible' });
+  await post(employerB, `/api/employer/applications/${application.id}/status`, { status: 'Accepted' });
+  await page.locator('.toast-wrap .toast.show button').click();
+  await page.locator('.toast-wrap .toast.show .toast-msg').waitFor({ state: 'visible' });
+  const boot = await (await employerB.request.get(base + '/api/employer/bootstrap')).json();
+  const row = boot.state.applications.find(item => String(item.id) === String(application.id));
+  assert.equal(row.status, 'Accepted');
+  assert.match(await page.locator('.toast-wrap .toast-msg').textContent(), /already changed/i);
+});

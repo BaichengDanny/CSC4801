@@ -45,10 +45,33 @@ def user(user_id):
     return dict(row) if row else None
 
 
-def register(email, password, role, display_name, *, company_name=None):
-    email = text_value(email, 'Email', 254).lower()
-    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+def canonical_email(email, *, for_login=False):
+    """Lowercase the address and store internationalized domains as punycode."""
+    def reject():
+        if for_login:
+            return None
         raise DomainError(400, 'Enter a valid email address.')
+
+    if not isinstance(email, str) or has_surrogate(email):
+        return reject()
+    email = email.strip().lower()
+    if not email or len(email) > 254 or '\x00' in email or '@' not in email:
+        return reject()
+    local, _, domain = email.partition('@')
+    if not local or not domain:
+        return reject()
+    try:
+        domain = domain.encode('idna').decode('ascii')
+    except UnicodeError:
+        return reject()
+    email = f'{local}@{domain}'
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+        return reject()
+    return email
+
+
+def register(email, password, role, display_name, *, company_name=None):
+    email = canonical_email(email)
     if not isinstance(password, str) or not 8 <= len(password) <= 256:
         raise DomainError(400, 'Password must contain 8 to 256 characters.')
     if has_surrogate(password):
@@ -76,11 +99,14 @@ def register(email, password, role, display_name, *, company_name=None):
 
 
 def authenticate(email, password):
-    if not isinstance(email, str) or not isinstance(password, str) or len(password) > 256:
+    if not isinstance(password, str) or len(password) > 256:
         raise DomainError(401, 'Email or password is incorrect.')
-    if has_surrogate(email) or has_surrogate(password):
+    if has_surrogate(password):
         raise DomainError(401, 'Email or password is incorrect.')
-    row = get_db().execute('SELECT id, password_hash FROM users WHERE email = ?', (email.strip().lower(),)).fetchone()
+    email = canonical_email(email, for_login=True)
+    if email is None:
+        raise DomainError(401, 'Email or password is incorrect.')
+    row = get_db().execute('SELECT id, password_hash FROM users WHERE email = ?', (email,)).fetchone()
     if row is None or not check_password_hash(row['password_hash'], password):
         raise DomainError(401, 'Email or password is incorrect.')
     return user(row['id'])

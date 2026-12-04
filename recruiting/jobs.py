@@ -199,13 +199,15 @@ def ranked_applications(actor):
         -a['score'], a['display_name'].lower(), a['candidate_id'], a['id']))
 
 
-def set_status(actor, application_id, status):
+def set_status(actor, application_id, status, *, expected_status=None):
     require_role(actor, 'Employer')
     with transaction() as db:
         result = application_record(application_id)
         require_owner(actor, result['employer_id'])
         if status not in STATUSES:
             raise DomainError(400, 'Choose a valid application status.')
+        if expected_status is not None and expected_status != result['status']:
+            raise DomainError(409, 'That application status was already changed.')
         if status != result['status']:
             db.execute('UPDATE applications SET status = ? WHERE id = ?', (status, application_id))
             db.execute('INSERT INTO application_events(application_id, status, created_at) VALUES (?,?,?)',

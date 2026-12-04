@@ -45,7 +45,7 @@ The job service validates the types `Full-time`, `Part-time`, `Contract`, and `I
 
 ## Authentication and Authorization
 
-Registration trims and lowercases email addresses, checks their format, and returns `409` for a duplicate. Passwords must be 8 to 256 characters and a display name must contain 1 to 100. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email, a wrong password, and login credentials containing isolated Unicode surrogate code points return the same `401`. Valid credentials submitted for the other role return `403`.
+Registration trims and lowercases email addresses, converts internationalized domains to punycode (IDNA), checks their format, and returns `409` for a duplicate. Login applies the same canonical form so Chrome/Edge punycode and Firefox Unicode domains resolve to one account. Passwords must be 8 to 256 characters and a display name must contain 1 to 100. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email, a wrong password, and login credentials containing isolated Unicode surrogate code points return the same `401`. Valid credentials submitted for the other role return `403`.
 
 At sign-in or registration, `auth.start_session` removes the previous browser session and any expired records. It stores a SHA-256 digest of a new random token with a 12-hour expiry. The signed Flask cookie holds the token, current session generation, and a fresh CSRF token. Cookies use `HttpOnly` and `SameSite=Lax`. Set `COOKIE_SECURE=1` for HTTPS. The default process-specific `SECRET_KEY` invalidates existing cookies on restart.
 
@@ -89,7 +89,7 @@ The public HTML pages check `/api/auth/me` before loading private data. API erro
 | POST `/api/employer/jobs` | Create an owned job with `title`, `body` or `desc`, and `skills`. Optional fields include `location`, `type`, and `status`. Return `201`, the job, and the employer snapshot. |
 | POST `/api/employer/jobs/<id>` | Partially edit an owned job. `desc` updates the summary and `body` updates the full description. An omitted field is preserved. If the request contains an invalid `type` or `status`, including an empty string or `null`, return `400` and reject the entire edit. Return the job and updated employer snapshot on success. |
 | POST `/api/employer/jobs/<id>/delete` | Delete an owned job and return an updated snapshot. Jobs with applications or slots return `409` with the current employer snapshot. |
-| POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. A real change records an event. Return the updated application and employer snapshot. |
+| POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. Optional `expectedStatus` (or `from`) must match the current value or the write returns `409` with the employer snapshot. A real change records an event. Return the updated application and employer snapshot. |
 | POST `/api/employer/slots` | Create a 30-minute slot from `start` and `end`, and return `201`. |
 | POST `/api/employer/slots/<id>/delete` | Delete an owned unbooked slot. Booked slots return `409` with the current employer snapshot. |
 
@@ -105,10 +105,10 @@ The sign-in page has candidate and recruiter tabs and a registration form. Emplo
 | Find Jobs and Saved Jobs | Search and filter job listings, open full descriptions, and revisit jobs saved in the current browser tab. |
 | My Profile | Edit the display name, headline, location, skills, work preferences, and plain-text resume. Show the resume's last saved date when available and preview score changes for unsaved skills. |
 | My Applications | Show each job, company, status, booking, and the timeline of submission, status changes, and booking. |
-| Candidate Interviews | Show reserved times and a picker for each unbooked `Interviewing` application. Date labels such as Today and Tomorrow use the Pacific calendar day. |
+| Candidate Interviews | Show reserved times and a picker for each unbooked `Interviewing` application. Date labels such as Today and Tomorrow use the Pacific calendar day. A calendar day stays marked as upcoming while any booked interview that day is still in the future. |
 | Employer dashboard | Show job and application counts, recent applicants, and upcoming interviews. |
 | My Jobs | Create, edit, close, reopen, and delete postings. An empty location displays as `Not listed`. The `locationSet` flag keeps that label out of saved data. When deletion is blocked, explain which dependent records exist. |
-| Applicants | Select a job to see ranked applicants with identity, skills, score, status, and any booking. Status controls use the four application statuses. |
+| Applicants | Select a job to see ranked applicants with identity, skills, score, status, and any booking. Status controls use the four application statuses. Undo refreshes first and sends `expectedStatus` so a later decision from another session is not overwritten. |
 | Employer Interviews | Show a calendar, a 30-minute slot grid, a form for a specific time, and booked interviews. |
 | Company Profile | Edit company name, description, industry, size, location, and website. |
 
@@ -158,7 +158,7 @@ For two eligible candidates requesting the same future slot, the next writer rea
 
 - Service queries bind user-provided values with SQLite parameters. The seed command formats SQL with a fixed internal list of table names.
 - Browser renderers use text nodes or call `shared/html.js` to escape values before inserting text or quoted attributes into HTML. The company profile renders website links with an HTTPS prefix. The renderer tests exercise the shipped escape function.
-- The server sends a same-origin Content Security Policy with exceptions for inline page scripts and Google Fonts. It also sends `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`. Authenticated responses and HTML use `Cache-Control: no-store`, as does the CSRF token endpoint.
+- The server sends a same-origin Content Security Policy with exceptions for inline page scripts and Google Fonts. It also sends `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: same-origin`. Authenticated responses and HTML use `Cache-Control: no-store`, as does the CSRF token endpoint. Out-of-range `If-Modified-Since` / `If-Unmodified-Since` values that would raise `OverflowError` in Werkzeug are ignored so static pages stay `200`.
 - Each POST, including one with no body, requires the current session's `X-CSRF-Token`. Login and registration get it from `/api/auth/csrf`. The portals get the current token from `/api/auth/me` when they open.
 - The server limits email to 254 characters, display and company names to 100, job titles to 150, and job and company descriptions to 10,000. The resume limit is 50,000. Text fields checked by the shared service validator reject NUL characters. These fields, skill strings, and registration passwords reject isolated Unicode surrogate code points with `400`. See the API section for the request-size limit.
 - Static files resolve within the portal and shared asset directories. Paths without a filename, paths containing a NUL character, and paths outside those directories return `404`.

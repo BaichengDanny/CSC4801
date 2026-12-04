@@ -1,10 +1,11 @@
 """Application factory for Matchwork."""
+import email.utils
 import os
 import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, request
 from werkzeug.routing import IntegerConverter
 
 
@@ -14,6 +15,21 @@ class RecordIDConverter(IntegerConverter):
 
     def __init__(self, url_map):
         super().__init__(url_map, min=1, max=2**63 - 1)
+
+
+def _drop_overflowing_date_headers():
+    """Ignore conditional dates that raise OverflowError in Werkzeug 3.1.x."""
+    for key in ('HTTP_IF_MODIFIED_SINCE', 'HTTP_IF_UNMODIFIED_SINCE'):
+        value = request.environ.get(key)
+        if value is None:
+            continue
+        try:
+            email.utils.parsedate_to_datetime(value)
+        except OverflowError:
+            request.environ.pop(key, None)
+        except (TypeError, ValueError):
+            # Werkzeug already treats these as "no condition".
+            pass
 
 
 def create_app(config=None):
@@ -39,6 +55,7 @@ def create_app(config=None):
     app.register_blueprint(auth.bp)
     app.register_blueprint(api.bp)
     app.register_blueprint(pages.bp)
+    app.before_request(_drop_overflowing_date_headers)
     app.before_request(auth.load_user)
     seed.init_app(app)
 
