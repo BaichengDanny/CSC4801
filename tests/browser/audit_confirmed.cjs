@@ -378,3 +378,52 @@ test('#33 job, candidate and company forms save their documented field limits', 
   assert.equal(company.location, headquarters);
   assert.equal(company.website, website);
 });
+
+async function clickLogout(page) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === base + '/api/auth/logout' && r.request().method() === 'POST',
+      { timeout: 5000 }),
+    page.locator('a.logout').click()
+  ]);
+  return response.status();
+}
+
+for (const [role, portal] of [['Candidate', 'candidate'], ['Employer', 'recruiter']]) {
+  test(`#36 ${role} logout revokes the session after sign-in in another tab`, async t => {
+    const context = await account(t, role, `${role} Logout Test`);
+    const dashboard = `/${portal}/dashboard`;
+    const signIn = `/sign-in#${portal}`;
+    const original = await pageAt(context, dashboard);
+    const before = await (await context.request.get(base + '/api/auth/me')).json();
+
+    const second = await context.newPage();
+    await second.goto(base + signIn);
+    await second.locator('#email').fill(before.email);
+    await second.locator('#password').fill('DemoPass123!');
+    await submit(second, '/api/auth/login', '#submit-btn');
+    await second.waitForURL(base + dashboard);
+    const afterSignIn = await (await context.request.get(base + '/api/auth/me')).json();
+    assert.notEqual(afterSignIn.csrfToken, before.csrfToken);
+
+    assert.equal(await clickLogout(original), 200);
+    await original.waitForURL(base + signIn);
+    assert.equal((await context.request.get(base + '/api/auth/me')).status(), 401);
+  });
+}
+
+test('#36 a refused logout shows the error and keeps the portal open', async t => {
+  const context = await account(t, 'Candidate', 'Candidate Logout Failure');
+  const dashboard = '/candidate/dashboard';
+  const page = await pageAt(context, dashboard);
+  const message = 'Your form expired. Reload the page and try again.';
+  await page.route(base + '/api/auth/logout', route => route.continue({
+    headers: { ...route.request().headers(), 'x-csrf-token': 'stale-test-token' }
+  }));
+
+  assert.equal(await clickLogout(page), 403);
+  const toast = page.locator('.toast-msg');
+  assert.equal(await toast.textContent({ timeout: 2500 }), message);
+  assert.ok(await toast.isVisible());
+  assert.equal(page.url(), base + dashboard);
+  assert.equal((await context.request.get(base + '/api/auth/me')).status(), 200);
+});
