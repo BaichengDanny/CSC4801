@@ -140,6 +140,8 @@ Round 3 repairs the README audit form references (#21), placeholder legal agreem
 
 The repair for [#36](https://github.com/BaichengDanny/CSC4801/issues/36) reads a fresh CSRF token for logout in both portals. Run `node --test --test-name-pattern='^#36 ' tests/browser/audit_confirmed.cjs` to verify that cross-tab logout revokes the session and a refused logout displays an error on the current page.
 
+The repair for [#37](https://github.com/BaichengDanny/CSC4801/issues/37) sets the resume textarea value after creating the element. Run `node --test --test-name-pattern='^#37 ' tests/browser/audit_confirmed.cjs` to verify that reopening and saving preserves the stored resume, including leading line breaks.
+
 **Next action:** review the confirmed audit fixes and their linked regression evidence. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns

@@ -427,3 +427,29 @@ test('#36 a refused logout shows the error and keeps the portal open', async t =
   assert.equal(page.url(), base + dashboard);
   assert.equal((await context.request.get(base + '/api/auth/me')).status(), 200);
 });
+
+test('#37 reopening and saving a resume preserves its leading line breaks', async t => {
+  const context = await account(t, 'Candidate', 'Resume Line Breaks Candidate');
+  const me = await (await context.request.get(base + '/api/auth/me')).json();
+  const resumeUrl = `${base}/api/candidate/${me.id}/resume`;
+  const readResume = async () => {
+    const response = await context.request.get(resumeUrl);
+    assert.equal(response.status(), 200);
+    return (await response.json()).resume;
+  };
+  const page = await pageAt(context, '/candidate/profile');
+  const input = page.locator('#resumeInput');
+  const resume = '\n\nExperience\nResearch & development\n';
+
+  await page.locator('#editResume').click();
+  await input.fill(resume);
+  await submit(page, '/api/candidate/profile', '#saveResume');
+  assert.equal(await readResume(), resume);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.locator('#editResume').click();
+    assert.equal(await input.inputValue(), resume);
+    await submit(page, '/api/candidate/profile', '#saveResume');
+    assert.equal(await readResume(), resume);
+  }
+});
