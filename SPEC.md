@@ -114,7 +114,7 @@ The sign-in page has candidate and recruiter tabs and a registration form. Emplo
 
 A candidate adds skills and applies to a job. The application starts as `Pending`. The employer reviews the applicant and moves it to `Interviewing`. The candidate selects a future open time offered by that employer. Both sides see the booking after confirmation, even if the employer later accepts or rejects the application.
 
-Profile edits, job writes, and status changes return a refreshed API snapshot. The portals apply it immediately. Navigation, focus, and becoming visible also trigger refreshes. Visible pages poll every five seconds, and unsaved skill drafts or job edits delay automatic refresh. A failed save shows the server's message without clearing the draft. If the session ends, a protected API's `401` returns the user to the sign-in tab for their role.
+Profile edits, job writes, and status changes return a refreshed API snapshot. The portals apply it immediately. Navigation, focus, and becoming visible also trigger refreshes. Visible pages poll every five seconds, and unsaved skill drafts or job edits delay automatic refresh. A failed save shows the server's message without clearing the draft. Log Out asks before leaving a page with unsaved edits; cancelling that prompt keeps the session and the draft. If the session ends, a protected API's `401` returns the user to the sign-in tab for their role.
 
 Saved jobs use `sessionStorage` under `mw.saved.<id>` and are cleared at logout. The candidate and recruiter notification-read keys are `mw.notifSeen.<id>` and `rw.notifSeen.<id>` in `localStorage`. Snapshots preserve this browser state. Reminders are reconstructed from application and booking data during refresh.
 

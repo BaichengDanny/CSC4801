@@ -37,6 +37,12 @@
       const a = e.target.closest && e.target.closest('a[href^="/sign-in"]');
       if (!a) return;
       e.preventDefault();
+      /* Ask before ending the session. The native leave dialog runs only after this handler,
+         so cancelling it used to leave a signed-out editor. */
+      const leave = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(leave);
+      if (leave.defaultPrevented && !window.confirm('Leave this page? Changes you made may not be saved.')) return;
+      window.__mwAllowUnload = true;
       let result;
       try {
         const token = api('GET', '/api/auth/csrf');
@@ -48,6 +54,7 @@
       }
       const signedOut = result?.status === 200 && result.data?.ok === true;
       if (!signedOut && result?.status !== 401) {
+        window.__mwAllowUnload = false;
         toast(result?.data?.message || 'Could not log out. Please try again.', { error: true });
         return;
       }

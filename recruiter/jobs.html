@@ -313,7 +313,11 @@
     st.dirty = false;
     return true;
   }
-  window.addEventListener('beforeunload', (e) => { if (st.dirty) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => {
+    if (window.__mwAllowUnload || !st.dirty) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   function renderRail(animate = true) {
     const j = st.sel ? RW.job(st.sel) : null;

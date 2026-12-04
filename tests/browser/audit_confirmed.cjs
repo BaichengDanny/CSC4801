@@ -603,3 +603,62 @@ test('#38 editing a catalog company size keeps the seeded bucket selected', asyn
   const { company } = await submit(page, '/api/employer/company', '#form button[type=submit]');
   assert.equal(company.size, '201–500 employees');
 });
+
+function watchLeave(page, accept) {
+  const dialogs = [];
+  let loggedOut = false;
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.type());
+    await (accept ? dialog.accept() : dialog.dismiss());
+  });
+  page.on('request', request => {
+    if (request.url() === base + '/api/auth/logout' && request.method() === 'POST') loggedOut = true;
+  });
+  return { dialogs, loggedOut: () => loggedOut };
+}
+
+test('#77 cancelling Log Out keeps the session and the unsaved skill', async t => {
+  const context = await account(t, 'Candidate', 'Logout Draft Candidate');
+  const page = await pageAt(context, '/candidate/profile');
+  const leave = watchLeave(page, false);
+  await page.locator('#skillInput').fill('sql');
+  await page.locator('#skillInput').press('Enter');
+  await page.locator('#skillBox').getByText('sql', { exact: true }).waitFor();
+  await page.locator('a.logout').click();
+  assert.deepEqual(leave.dialogs, ['confirm']);
+  assert.equal(leave.loggedOut(), false);
+  assert.equal(page.url(), base + '/candidate/profile');
+  assert.equal((await context.request.get(base + '/api/auth/me')).status(), 200);
+  const saved = await submit(page, '/api/candidate/profile', '#skSave');
+  assert.deepEqual(saved.profile.skills, ['sql']);
+});
+
+test('#77 confirming Log Out still signs the candidate out', async t => {
+  const context = await account(t, 'Candidate', 'Logout Confirm Candidate');
+  const page = await pageAt(context, '/candidate/profile');
+  const leave = watchLeave(page, true);
+  await page.locator('#skillInput').fill('sql');
+  await page.locator('#skillInput').press('Enter');
+  await page.locator('#skillBox').getByText('sql', { exact: true }).waitFor();
+  await Promise.all([
+    page.waitForURL(base + '/sign-in#candidate'),
+    page.locator('a.logout').click(),
+  ]);
+  assert.deepEqual(leave.dialogs, ['confirm']);
+  assert.equal(leave.loggedOut(), true);
+  assert.equal((await context.request.get(base + '/api/auth/me')).status(), 401);
+});
+
+test('#77 cancelling Log Out keeps an unsaved job and the employer session', async t => {
+  const context = await account(t, 'Employer', 'Logout Draft Employer');
+  const page = await pageAt(context, '/recruiter/jobs?new=1');
+  const leave = watchLeave(page, false);
+  await page.locator('#fTitle').fill('Unsaved Draft Role');
+  await page.locator('a.logout').click();
+  assert.deepEqual(leave.dialogs, ['confirm']);
+  assert.equal(leave.loggedOut(), false);
+  assert.equal(await page.locator('#fTitle').inputValue(), 'Unsaved Draft Role');
+  assert.equal((await context.request.get(base + '/api/auth/me')).status(), 200);
+  const boot = await (await context.request.get(base + '/api/employer/bootstrap')).json();
+  assert.equal(boot.state.jobs.length, 0);
+});
