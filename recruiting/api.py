@@ -48,14 +48,26 @@ def record_id(value):
 
 
 def description_from(data):
-    full = str(data['body']).strip() if data.get('body') is not None else ''
-    summary = str(data['desc']).strip() if data.get('desc') is not None else ''
+    if 'body' in data and data['body'] is not None and not isinstance(data['body'], str):
+        raise DomainError(400, 'Job description must be text.')
+    if 'desc' in data and data['desc'] is not None and not isinstance(data['desc'], str):
+        raise DomainError(400, 'Job summary must be text.')
+    full = data['body'].strip() if isinstance(data.get('body'), str) else ''
+    summary = data['desc'].strip() if isinstance(data.get('desc'), str) else ''
     return full or summary
 
 
 def listing_fields(data):
     fields = {'desc': 'summary', 'location': 'location', 'type': 'job_type', 'status': 'posting_status'}
-    return {column: data[key] for key, column in fields.items() if key in data}
+    listing = {}
+    for key, column in fields.items():
+        if key not in data:
+            continue
+        value = data[key]
+        if key in ('desc', 'location') and value is not None and not isinstance(value, str):
+            raise DomainError(400, 'Job summary must be text.' if key == 'desc' else 'Location must be text.')
+        listing[column] = value
+    return listing
 
 
 def employer_slots(actor):
@@ -94,10 +106,12 @@ def register():
     role = data.get('role')
     if role not in ('Candidate', 'Employer'):
         raise DomainError(400, 'Choose Candidate or Employer.')
-    company_name = str(data.get('company') or '').strip() if role == 'Employer' else None
+    company_name = None
+    if role == 'Employer' and 'company' in data and data.get('company') not in (None, ''):
+        company_name = data.get('company')
     actor = accounts.register(
         data.get('email', ''), data.get('password', ''), role, data.get('name', ''),
-        company_name=company_name or None,
+        company_name=company_name,
     )
     start_session(actor)
     return {'ok': True, 'role': actor['role'], 'name': actor['display_name']}, 201

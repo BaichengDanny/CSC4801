@@ -482,7 +482,12 @@
   }
 
   /* FP-EMP-1 */
-  const SIZES = ['1–10 employees', '11–50 employees', '51–200 employees', '201–1,000 employees', '1,001–10,000 employees', '10,000+ employees'];
+  /* Include the Matchwork catalog buckets so seeded sizes stay selected on edit. */
+  const SIZES = [
+    '1–10 employees', '11–50 employees', '51–200 employees',
+    '201–500 employees', '501–1,000 employees', '201–1,000 employees',
+    '1,001–5,000 employees', '1,001–10,000 employees', '10,000+ employees',
+  ];
   function updateCompany(d) {
     const errors = {};
     const name = String(d.name == null ? state.company.name : d.name).trim();
@@ -490,7 +495,7 @@
     if (!name) errors.name = 'Enter your company name.';
     else if (Array.from(name).length > 100) errors.name = 'Use at most 100 characters for the company name.';
     if (!about) errors.about = 'Enter a short description of your company.';
-    else if (about.length > 800) errors.about = 'Keep the description under 800 characters.';
+    else if (Array.from(about).length > 10000) errors.about = 'Keep the description under 10,000 characters.';
     if (Object.keys(errors).length) return fail(400, 'Fix the highlighted fields', { errors });
     if (live) {
       const res = api('POST', '/api/employer/company', { ...d, name, about });

@@ -47,16 +47,22 @@ def user(user_id):
 
 def canonical_email(email, *, for_login=False):
     """Lowercase the address and store internationalized domains as punycode."""
-    def reject():
+    def reject(message='Enter a valid email address.'):
         if for_login:
             return None
-        raise DomainError(400, 'Enter a valid email address.')
+        raise DomainError(400, message)
 
-    if not isinstance(email, str) or has_surrogate(email):
+    if not isinstance(email, str):
+        return reject('Email must be non-empty and at most 254 characters.')
+    if has_surrogate(email):
         return reject()
+    # Lowercase before the length check so expanding mappings (e.g. U+0130) cannot
+    # slip past the documented 254-character email limit.
     email = email.strip().lower()
-    if not email or len(email) > 254 or '\x00' in email or '@' not in email:
+    if not email or '\x00' in email or '@' not in email:
         return reject()
+    if len(email) > 254:
+        return reject('Email must be non-empty and at most 254 characters.')
     local, _, domain = email.partition('@')
     if not local or not domain:
         return reject()
@@ -65,6 +71,8 @@ def canonical_email(email, *, for_login=False):
     except UnicodeError:
         return reject()
     email = f'{local}@{domain}'
+    if len(email) > 254:
+        return reject('Email must be non-empty and at most 254 characters.')
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
         return reject()
     return email

@@ -45,7 +45,7 @@ The job service validates the types `Full-time`, `Part-time`, `Contract`, and `I
 
 ## Authentication and Authorization
 
-Registration trims and lowercases email addresses, converts internationalized domains to punycode (IDNA), checks their format, and returns `409` for a duplicate. Login applies the same canonical form so Chrome/Edge punycode and Firefox Unicode domains resolve to one account. Passwords must be 8 to 256 characters and a display name must contain 1 to 100. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email, a wrong password, and login credentials containing isolated Unicode surrogate code points return the same `401`. Valid credentials submitted for the other role return `403`.
+Registration lowercases email addresses before applying the 254-character limit, converts internationalized domains to punycode (IDNA), checks their format, and returns `409` for a duplicate. Login applies the same canonical form so Chrome/Edge punycode and Firefox Unicode domains resolve to one account. Non-text `company` values are rejected. Passwords must be 8 to 256 characters and a display name must contain 1 to 100. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email, a wrong password, and login credentials containing isolated Unicode surrogate code points return the same `401`. Valid credentials submitted for the other role return `403`.
 
 At sign-in or registration, `auth.start_session` removes the previous browser session and any expired records. It stores a SHA-256 digest of a new random token with a 12-hour expiry. The signed Flask cookie holds the token, current session generation, and a fresh CSRF token. Cookies use `HttpOnly` and `SameSite=Lax`. Set `COOKIE_SECURE=1` for HTTPS. The default process-specific `SECRET_KEY` invalidates existing cookies on restart.
 
@@ -86,7 +86,7 @@ The public HTML pages check `/api/auth/me` before loading private data. API erro
 | POST `/api/candidate/applications/<id>/book` | Book `slotId` with the candidate's own eligible application. |
 | GET `/api/employer/bootstrap` | Return the employer's company, jobs, ranked applicants, and slots. Applicant cards include name, headline, location, email, and skills. Applications carry score, rank, status, and the timeline. Resume text stays private. |
 | POST `/api/employer/company` | Update `name`, `about`, `industry`, `size`, `location`, or `website` on the employer's company. |
-| POST `/api/employer/jobs` | Create an owned job with `title`, `body` or `desc`, and `skills`. Optional fields include `location`, `type`, and `status`. Return `201`, the job, and the employer snapshot. |
+| POST `/api/employer/jobs` | Create an owned job with `title`, `body` or `desc`, and `skills`. Optional fields include `location`, `type`, and `status`. Non-text `body`, `desc`, and `location` values return `400`. Return `201`, the job, and the employer snapshot. |
 | POST `/api/employer/jobs/<id>` | Partially edit an owned job. `desc` updates the summary and `body` updates the full description. An omitted field is preserved. If the request contains an invalid `type` or `status`, including an empty string or `null`, return `400` and reject the entire edit. Return the job and updated employer snapshot on success. |
 | POST `/api/employer/jobs/<id>/delete` | Delete an owned job and return an updated snapshot. Jobs with applications or slots return `409` with the current employer snapshot. |
 | POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. Optional `expectedStatus` (or `from`) must match the current value or the write returns `409` with the employer snapshot. A real change records an event. Return the updated application and employer snapshot. |
@@ -110,7 +110,7 @@ The sign-in page has candidate and recruiter tabs and a registration form. Emplo
 | My Jobs | Create, edit, close, reopen, and delete postings. An empty location displays as `Not listed`. The `locationSet` flag keeps that label out of saved data. When deletion is blocked, explain which dependent records exist. |
 | Applicants | Select a job to see ranked applicants with identity, skills, score, status, and any booking. Status controls use the four application statuses. Undo refreshes first and sends `expectedStatus` so a later decision from another session is not overwritten. |
 | Employer Interviews | Show a calendar, a 30-minute slot grid, a form for a specific time, and booked interviews. |
-| Company Profile | Edit company name, description, industry, size, location, and website. |
+| Company Profile | Edit company name, description, industry, size, location, and website. The description limit matches the service (10,000 characters). Size options include the seeded Matchwork catalog buckets. |
 
 A candidate adds skills and applies to a job. The application starts as `Pending`. The employer reviews the applicant and moves it to `Interviewing`. The candidate selects a future open time offered by that employer. Both sides see the booking after confirmation, even if the employer later accepts or rejects the application.
 

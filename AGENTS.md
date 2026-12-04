@@ -144,6 +144,8 @@ The repair for [#37](https://github.com/BaichengDanny/CSC4801/issues/37) sets th
 
 Round 4 repairs stale applicant Undo overwrites (#69), IDN email login across browsers (#68), sign-in `maxlength` UTF-16 truncation (#66), overflowing `If-Modified-Since` 500s (#65), same-day calendar marker loss (#64), and unhittable 80-character skill Remove controls (#62). Regression coverage lives in `tests/unit/test_audit_round4.py` and `tests/browser/audit_confirmed.cjs`.
 
+Round 5 repairs long portal path 500s (#42), email length checked before lowercasing (#44), non-text job create coercion (#39), non-text registration company coercion (#75), company description UI cap of 800 (#40/#47), seeded company size erasure (#38), and Host port redirect crashes via Werkzeug 3.1.9 (#70). Regression coverage lives in `tests/unit/test_audit_round5.py` and `tests/browser/audit_confirmed.cjs`.
+
 **Next action:** merge open audit repair PRs after hosted checks, then post permanent-commit score requests. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns

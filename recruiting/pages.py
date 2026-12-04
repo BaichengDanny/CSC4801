@@ -26,10 +26,16 @@ def send_ui(base, filename):
         abort(404)
     if relative.suffix == '':
         relative = relative.with_suffix('.html')
-    target = (base / relative).resolve()
-    if base not in target.parents or not target.is_file():
+    # Reject oversized path segments before os.stat raises ENAMETOOLONG / Errno 63.
+    if len(relative.name.encode('utf-8', 'surrogatepass')) > 255:
         abort(404)
-    return send_from_directory(target.parent, target.name)
+    try:
+        target = (base / relative).resolve()
+        if base not in target.parents or not target.is_file():
+            abort(404)
+        return send_from_directory(target.parent, target.name)
+    except OSError:
+        abort(404)
 
 
 @bp.get('/sign-in')
