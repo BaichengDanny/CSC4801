@@ -304,7 +304,11 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
       MW.toast('Skills saved. Match scores are updated.');
     });
   }
-  window.addEventListener('beforeunload', (e) => { if (!sameSet(draft, P().skills)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => {
+    if (window.__mwAllowUnload || sameSet(draft, P().skills)) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   /* ---------- Resume ---------- */
   let editingResume = false, openResume = false;

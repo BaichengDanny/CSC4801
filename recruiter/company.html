@@ -219,7 +219,11 @@
     Object.entries(errors).forEach(([k, msg]) => { const f = map[k]; if (!f) return; $(f[0]).setAttribute('aria-invalid', 'true'); $(f[1]).textContent = msg; first = first || $(f[0]); });
     if (first) { first.focus(); first.classList.remove('shake'); void first.offsetWidth; first.classList.add('shake'); }
   }
-  window.addEventListener('beforeunload', (e) => { if (st.dirty) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => {
+    if (window.__mwAllowUnload || !st.dirty) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   function renderRoles() {
     const open = RW.jobs().filter((j) => j.status === 'Active');
