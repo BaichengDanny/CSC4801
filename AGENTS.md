@@ -1,6 +1,6 @@
 # Project guide for coding agents
 
-Last updated: 2026-12-03 (Asia/Shanghai).
+Last updated: 2026-12-04 (Asia/Shanghai).
 
 ## Purpose and current state
 
@@ -114,7 +114,7 @@ Use `todo`, `in progress`, `blocked`, or `done`. Mark `done` only with concrete 
 | M0 | Read course material, inspect starter, select stack | done | Course documents and starter inspected; user selected Flask/Jinja/SQLite |
 | M1 | Define architecture, schema, routes, permissions, screens, and transaction design | done | SPEC.md and implementation plan; agent choices recorded |
 | M2 | Application factory, database/migrations, configuration, Docker foundation | done | Docker build, startup, repeat migration, and volume persistence verified |
-| M3 | Authentication, authorization, candidate/company profiles, private resumes | done | Auth/profile/direct-request/session regression tests pass |
+| M3 | Authentication, authorization, candidate/company profiles, private resumes | done | Auth/profile/direct-request/session tests and the #36 cross-tab logout regressions |
 | M4 | Jobs, matching, applications, employer applicant management | done | Workflow tests, matching, deletion conflicts, and invalid job writes pass |
 | M5 | Availability and atomic interview booking | done | Ownership, time validation, and the synchronized race verified. Browser regressions cover retaining the selected date after deleting the last slot and automatically filling the end time across the spring clock change ([issue #10](https://github.com/BaichengDanny/CSC4801/issues/10)) |
 | M6 | Security checks and browser workflow polish | done | Direct resume access, booking conflict visibility, CSRF, and JavaScript rendering regressions passed locally and in Docker. Browser sign-in, booking, employer visibility, and logout passed during the earlier security follow-up |
@@ -137,6 +137,8 @@ The static route repair for [#23](https://github.com/BaichengDanny/CSC4801/issue
 The partial-edit repair for [#29](https://github.com/BaichengDanny/CSC4801/issues/29) rejects empty and null job types and statuses. Run `python -m pytest tests/unit/test_audit_job_partial_edit.py -q` to check that a rejected edit preserves the job and that an employer can explicitly reopen it.
 
 Round 3 repairs the README audit form references (#21), placeholder legal agreement on the account screen (#26), invalid interview timestamp offsets (#27), stale employer state after deletion conflicts (#31), and truncation of valid job, candidate, and company fields (#33). Regression coverage lives in `test_documentation.py`, `test_round2_contracts.py`, and `tests/browser/audit_confirmed.cjs`.
+
+The repair for [#36](https://github.com/BaichengDanny/CSC4801/issues/36) reads a fresh CSRF token for logout in both portals. Run `node --test --test-name-pattern='^#36 ' tests/browser/audit_confirmed.cjs` to verify that cross-tab logout revokes the session and a refused logout displays an error on the current page.
 
 **Next action:** review the confirmed audit fixes and their linked regression evidence. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
