@@ -68,13 +68,13 @@ async function post(context, route, data, status = 200) {
   return response.json();
 }
 
-async function account(t, role, name) {
+async function account(t, role, name, email = `audit-${++accountNumber}@example.test`) {
   const context = await browser.newContext({ reducedMotion: 'reduce' });
   t.after(() => context.close());
   await context.route('**/*', route =>
     new URL(route.request().url()).origin === base ? route.continue() : route.abort());
   await post(context, '/api/auth/register', {
-    email: `audit-${++accountNumber}@example.test`, password: 'DemoPass123!', role, name
+    email, password: 'DemoPass123!', role, name
   }, 201);
   return context;
 }
@@ -662,3 +662,227 @@ test('#77 cancelling Log Out keeps an unsaved job and the employer session', asy
   const boot = await (await context.request.get(base + '/api/employer/bootstrap')).json();
   assert.equal(boot.state.jobs.length, 0);
 });
+
+async function portal(context, route) {
+  const page = await context.newPage();
+  await page.goto(base + route);
+  await page.locator('#mw-ready').waitFor({ state: 'attached' });
+  return page;
+}
+
+test('#48 and #87 company refresh shows current data and keeps the HTTPS destination', async t => {
+  const employer = await account(t, 'Employer', 'Company Before');
+  const view = await portal(employer, '/recruiter/company');
+  const edit = await portal(employer, '/recruiter/company?edit=1');
+  await edit.locator('#fWeb').fill('HTTPS://example.test/path');
+  await edit.locator('#fName').fill('Company After');
+  await edit.locator('#fAbout').fill('Recruiting company');
+  await submit(edit, '/api/employer/company', '#form button[type=submit]');
+  assert.equal(await edit.locator('a[target=_blank]').getAttribute('href'), 'https://example.test/path');
+  await createJob(employer, { title: 'New company role' });
+  await view.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await view.getByRole('heading', { name: 'Company After', exact: true }).waitFor({ timeout: 3000 });
+  await view.locator('#roles').getByText('New company role').waitFor({ timeout: 3000 });
+  assert.equal(await view.locator('a[target=_blank]').getAttribute('href'), 'https://example.test/path');
+});
+
+test('#50 and #88 applicant rows show skills and contact links preserve the recipient', async t => {
+  const employer = await account(t, 'Employer', 'Applicant List Employer');
+  const candidate = await account(t, 'Candidate', 'Contact Candidate', 'contact?tag@example.test');
+  await post(candidate, '/api/candidate/profile', { skills: ['julia', 'python'] });
+  const application = await apply(candidate, await createJob(employer));
+  const page = await portal(employer, '/recruiter/applicants');
+  const row = page.locator(`button[data-app="${application.id}"]`);
+  assert.match(await row.innerText(), /julia, python/);
+  assert.equal(await page.locator('.contact').getAttribute('href'), 'mailto:contact%3Ftag@example.test');
+});
+
+test('#51 and #58 bookmarks sort by save order and disappear after job deletion', async t => {
+  const employer = await account(t, 'Employer', 'Bookmarks Employer');
+  const candidate = await account(t, 'Candidate', 'Bookmarks Candidate');
+  const first = await createJob(employer, { title: 'A saved first' });
+  const second = await createJob(employer, { title: 'Z saved second' });
+  const page = await portal(candidate, '/candidate/saved');
+  await page.evaluate(([a, b]) => { MW.toggleSave(a); MW.toggleSave(b); }, [first.id, second.id]);
+  await page.locator('[data-v=recent]').click();
+  assert.equal(await page.locator('#jobs article').first().getAttribute('data-id'), second.id);
+  await post(employer, '/api/employer/jobs/' + second.id + '/delete');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  assert.equal(await page.evaluate(id => MW.isSaved(id), second.id), false);
+  await page.reload();
+  await page.locator('#mw-ready').waitFor({ state: 'attached' });
+  assert.equal(await page.evaluate(id => MW.isSaved(id), second.id), false);
+});
+
+test('#52 and #59 job edits preserve untouched multiline titles and close preserves later edits', async t => {
+  const employer = await account(t, 'Employer', 'Job Editing Employer');
+  const job = await createJob(employer, { title: 'Senior\nEngineer' });
+  const page = await openJobEditor(employer, job);
+  await page.locator('#fBody').fill('Changed description');
+  const first = await submit(page, '/api/employer/jobs/' + job.id, '#saveJob');
+  assert.equal(first.job.title, 'Senior\nEngineer');
+  // Freeze the stale page's polling so the close action uses the intended stale card.
+  await pauseEmployerRefresh(employer);
+  const stale = await pageAt(employer, '/recruiter/jobs?id=' + job.id);
+  await post(employer, '/api/employer/jobs/' + job.id, { title: 'Later title', skills: ['rust'] });
+  const closed = await submit(stale, '/api/employer/jobs/' + job.id, '[data-act=toggle]');
+  assert.equal(closed.job.status, 'Closed');
+  assert.equal(closed.job.title, 'Later title');
+  assert.deepEqual(closed.job.skills, ['rust']);
+});
+
+test('#54 distinct same-name applicant reminders stay unread', async t => {
+  const employer = await account(t, 'Employer', 'Notifications Employer');
+  const first = await account(t, 'Candidate', 'Same Applicant Name');
+  const second = await account(t, 'Candidate', 'Same Applicant Name');
+  const job = await createJob(employer);
+  const previous = await apply(first, job);
+  const page = await portal(employer, '/recruiter/applicants');
+  await page.locator('#bellBtn').click();
+  await page.locator('#markRead').click();
+  assert.match(await page.locator('#bellBtn').getAttribute('aria-label'), /none new/);
+  await setStatus(employer, previous);
+  await apply(second, job);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  assert.match(await page.locator('#bellBtn').getAttribute('aria-label'), /1 new/);
+});
+
+test('#55 IME confirmation leaves skill input intact until deliberate addition', async t => {
+  const candidate = await account(t, 'Candidate', 'Composition Candidate');
+  const page = await pageAt(candidate, '/candidate/profile');
+  const input = page.locator('#skillInput');
+  await input.fill('机器学习');
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  assert.equal(await input.inputValue(), '机器学习');
+  await input.fill('机器学习部署');
+  await input.press('Enter');
+  const saved = await submit(page, '/api/candidate/profile', '#skSave');
+  assert.deepEqual(saved.profile.skills, ['机器学习部署']);
+});
+
+test('#56 reloading an All jobs selection retains its filter', async t => {
+  const employer = await account(t, 'Employer', 'All Jobs Employer');
+  const candidate = await account(t, 'Candidate', 'All Jobs Candidate');
+  await apply(candidate, await createJob(employer, { title: 'Posting A' }));
+  await apply(candidate, await createJob(employer, { title: 'Posting B' }));
+  const page = await portal(employer, '/recruiter/applicants');
+  assert.equal(await page.locator('#jobPick').inputValue(), 'all');
+  await page.reload();
+  await page.locator('#mw-ready').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('#jobPick').inputValue(), 'all');
+  assert.equal(await page.locator('button[data-app]').count(), 2);
+});
+
+test('#60 and #67 both portals show repeated-hour offsets and whole-second precision', async t => {
+  const employer = await account(t, 'Employer', 'Interview Clock Employer');
+  const candidate = await account(t, 'Candidate', 'Interview Clock Candidate');
+  const book = async (start, title) => {
+    const job = await createJob(employer, { title });
+    const slot = await createSlot(employer, start);
+    const application = await apply(candidate, job);
+    await setStatus(employer, application);
+    await post(candidate, '/api/candidate/applications/' + application.id + '/book', { slotId: slot.id });
+  };
+  await book('2032-11-07T08:00:00Z', 'First occurrence');
+  await book('2032-11-07T09:00:00Z', 'Second occurrence');
+  await book('2032-11-07T18:00:47Z', 'Exact seconds');
+  for (const [context, route] of [[candidate, '/candidate/interviews'], [employer, '/recruiter/interviews?day=2032-11-07']]) {
+    const page = await portal(context, route);
+    const body = await page.locator('body').innerText();
+    assert.match(body, /1:00 AM PDT.*1:30 AM PDT/);
+    assert.match(body, /1:00 AM PST.*1:30 AM PST/);
+    assert.match(body, /10:00:47.*10:30:47/);
+  }
+});
+
+test('#61 refreshed employer tabs rebind to the current account', async t => {
+  const employer = await account(t, 'Employer', 'Initial Employer');
+  const job = await createJob(employer);
+  const page = await pageAt(employer, '/recruiter/jobs?id=' + job.id);
+  await post(employer, '/api/auth/register', {
+    email: `audit-${++accountNumber}@example.test`, password: 'DemoPass123!',
+    role: 'Employer', name: 'Current Employer',
+  }, 201);
+  await createJob(employer, { title: 'Current employer posting' });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus'))).catch(error => {
+    if (!/context was destroyed/.test(error.message)) throw error;
+  });
+  await page.getByText('Current employer posting', { exact: true }).first().waitFor({ timeout: 5000 });
+  assert.equal(await page.getByText(job.title, { exact: true }).count(), 0);
+});
+
+test('#61 refreshing after a candidate account switch keeps browser bookmarks account-scoped', async t => {
+  const employer = await account(t, 'Employer', 'Bookmark Identity Employer');
+  const candidate = await account(t, 'Candidate', 'Initial Candidate');
+  const job = await createJob(employer);
+  const page = await pageAt(candidate, '/candidate/profile');
+  const first = await (await candidate.request.get(base + '/api/auth/me')).json();
+  await page.evaluate(id => MW.toggleSave(id), job.id);
+  await post(candidate, '/api/auth/register', {
+    email: `audit-${++accountNumber}@example.test`, password: 'DemoPass123!',
+    role: 'Candidate', name: 'Current Candidate',
+  }, 201);
+  const second = await (await candidate.request.get(base + '/api/auth/me')).json();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus'))).catch(error => {
+    if (!/context was destroyed/.test(error.message)) throw error;
+  });
+  await page.getByRole('heading', { name: 'Current Candidate', exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.evaluate(id => MW.isSaved(id), job.id), false);
+  await page.evaluate(id => MW.toggleSave(id), job.id);
+  const savedFor = id => page.evaluate(id => JSON.parse(sessionStorage.getItem('mw.saved.' + id)), id);
+  assert.ok((await savedFor(first.id))[job.id]);
+  assert.ok((await savedFor(second.id))[job.id]);
+});
+
+test('#63 a clock-only refresh removes a completed interview from Upcoming', async t => {
+  try {
+    await writeFile(clock, '2030-01-03T17:55:00+00:00');
+    const employer = await account(t, 'Employer', 'Upcoming Employer');
+    const candidate = await account(t, 'Candidate', 'Upcoming Candidate');
+    const application = await apply(candidate, await createJob(employer));
+    const slot = await createSlot(employer);
+    await setStatus(employer, application);
+    await post(candidate, '/api/candidate/applications/' + application.id + '/book', { slotId: slot.id });
+    await writeFile(clock, '2030-01-03T18:10:00+00:00');
+    const page = await pageAt(employer, '/recruiter/dashboard');
+    await page.locator('#ivToday .iv-slot').waitFor();
+    await writeFile(clock, '2030-01-03T18:31:00+00:00');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.locator('#ivToday .iv-slot').waitFor({ state: 'detached', timeout: 2000 });
+  } finally {
+    await writeFile(clock, initialTime);
+  }
+});
+
+test('#80 a failed employer bootstrap presents retry and blocks editing', async t => {
+  const employer = await account(t, 'Employer', 'Bootstrap Failure Employer');
+  const page = await employer.newPage();
+  let writes = 0;
+  page.on('request', request => { if (request.method() === 'POST') writes++; });
+  await page.route(base + '/api/employer/bootstrap', route => route.fulfill({
+    status: 503, json: { ok: false, message: 'Database is busy.' },
+  }));
+  await page.goto(base + '/recruiter/jobs?new=1');
+  await page.getByRole('heading', { name: 'Could not load the employer portal' }).waitFor();
+  assert.equal(await page.locator('#fTitle').count(), 0);
+  assert.equal(await page.evaluate(() => RW.createJob({ title: 'Not saved' }).ok), false);
+  assert.equal(writes, 0);
+  await page.unroute(base + '/api/employer/bootstrap');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.locator('#fTitle').waitFor();
+});
+
+for (const [editor, field] of [['#editBasics', '#fName'], ['#editResume', '#resumeInput']]) {
+  test(`#86 cancelling logout preserves an unsaved draft in ${field}`, async t => {
+    const candidate = await account(t, 'Candidate', 'Dirty Profile Candidate');
+    const page = await pageAt(candidate, '/candidate/profile');
+    const leave = watchLeave(page, false);
+    await page.locator(editor).click();
+    await page.locator(field).fill('Unsaved draft');
+    await page.locator('a.logout').click();
+    assert.deepEqual(leave.dialogs, ['confirm']);
+    assert.equal(leave.loggedOut(), false);
+    assert.equal(await page.locator(field).inputValue(), 'Unsaved draft');
+    assert.equal((await candidate.request.get(base + '/api/auth/me')).status(), 200);
+  });
+}

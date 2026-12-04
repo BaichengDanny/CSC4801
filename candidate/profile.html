@@ -180,6 +180,7 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
 
   /* ---------- Basics ---------- */
   let editingBasics = false;
+  let basicsChanged = () => false;
   function renderBasics() {
     const p = P(), el = $('#basics');
     const prefs = p.prefs || null;
@@ -212,6 +213,10 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
         <div class="form-actions"><button type="button" class="btn btn-quiet" id="cancelBasics">Cancel</button><button type="submit" class="btn btn-primary">Save profile</button></div>
       </form>`;
     $('#segPref').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $$('#segPref button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+    const values = () => [$('#fName').value, $('#fLoc').value, $('#fHead').value,
+      $('#segPref button[aria-pressed="true"]').dataset.v, $('#fRemote').checked];
+    const initialValues = values();
+    basicsChanged = () => values().some((value, i) => value !== initialValues[i]);
     $('#cancelBasics').addEventListener('click', () => { editingBasics = false; renderBasics(); $('#editBasics').focus(); });
     $('#basicsForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -260,7 +265,7 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
   function removeSkill(s) { draft = draft.filter((d) => d !== s); note.textContent = `Removed ${s}.`; note.classList.remove('warn'); renderSkills(); }
   box.addEventListener('click', (e) => { if (e.target === box) input.focus(); });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addSkill(input.value); input.value = ''; }
+    if ((e.key === 'Enter' || e.key === ',') && !e.isComposing) { e.preventDefault(); addSkill(input.value); input.value = ''; }
     else if (e.key === 'Backspace' && !input.value && draft.length) removeSkill(draft[draft.length - 1]);
   });
   input.addEventListener('input', () => { if (input.value.includes(',')) { input.value.split(',').forEach(addSkill); input.value = ''; } else if (note.classList.contains('warn')) { note.textContent = NOTE; note.classList.remove('warn'); } });
@@ -305,13 +310,16 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
     });
   }
   window.addEventListener('beforeunload', (e) => {
-    if (window.__mwAllowUnload || sameSet(draft, P().skills)) return;
+    if (window.__mwAllowUnload) return;
+    const dirty = !sameSet(draft, P().skills) || (editingBasics && basicsChanged())
+      || (editingResume && $('#resumeInput').value !== resumeOriginal);
+    if (!dirty) return;
     e.preventDefault();
     e.returnValue = '';
   });
 
   /* ---------- Resume ---------- */
-  let editingResume = false, openResume = false;
+  let editingResume = false, openResume = false, resumeOriginal = '';
   function renderResume() {
     const p = P(), el = $('#resume');
     const head = `<div class="sec-head"><div><h2 id="resume-title">Resume</h2><p>Paste your resume as plain text. It is not used for match scores.</p></div>
@@ -336,6 +344,7 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
     const ta = $('#resumeInput');
     // The HTML parser drops the first newline inside a textarea.
     ta.value = p.resume ?? '';
+    resumeOriginal = ta.value;
     const cnt = () => { $('#taCount').textContent = `${Array.from(ta.value).length.toLocaleString()} / 50,000`; };
     cnt(); ta.addEventListener('input', cnt);
     $('#cancelResume').addEventListener('click', () => { editingResume = false; renderResume(); $('#editResume').focus(); });

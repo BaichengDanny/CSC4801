@@ -111,7 +111,8 @@
   RW.mountShell('company');
   const card = $('#profile');
 
-  const website = (w) => w ? `<a href="https://${esc(w.replace(/^https?:\/\//, ''))}" target="_blank" rel="noopener noreferrer">${esc(w.replace(/^https?:\/\//, ''))}<span class="sr"> (opens in a new tab)</span></a>` : '';
+  const websiteHost = (w) => w.replace(/^https?:\/\//i, '');
+  const website = (w) => w ? `<a href="https://${esc(websiteHost(w))}" target="_blank" rel="noopener noreferrer">${esc(websiteHost(w))}<span class="sr"> (opens in a new tab)</span></a>` : '';
   function metaHTML(c) {
     return [
       c.industry && `<span class="meta-item">${esc(c.industry)}</span>`,
@@ -200,7 +201,7 @@
       e.preventDefault();
       const d = draft();
       if (Array.from(d.about).length > MAX) { showErrors({ about: `Keep the description under ${MAX.toLocaleString()} characters.` }); return; }
-      const res = RW.updateCompany({ name: d.name, industry: d.industry, size: d.size, location: d.location, website: d.website.replace(/^https?:\/\//, ''), about: d.about });
+      const res = RW.updateCompany({ name: d.name, industry: d.industry, size: d.size, location: d.location, website: websiteHost(d.website), about: d.about });
       if (!res.ok) { showErrors(res.errors || {}); if (!res.errors) RW.toast(res.message, { error: true }); return; }
       st.dirty = false; st.mode = 'view'; render(true); syncURL(); renderRoles();
       RW.toast('Company profile saved');
@@ -232,6 +233,10 @@
       : '<p class="ad-text">No open roles. <a href="jobs?new=1" style="color:var(--green-700);font-weight:600">Post a job</a></p>';
   }
 
+  RW.onChange(() => {
+    if (st.mode === 'view') render(false);
+    renderRoles();
+  });
   render(false);
   renderRoles();
 })();

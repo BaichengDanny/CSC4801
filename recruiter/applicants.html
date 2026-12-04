@@ -28,6 +28,7 @@
 .prow .who{min-width:0}
 .prow .who b{display:block;font-size:15px;line-height:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prow .who .sub{margin-top:2px}
+.prow .who .app-skills{white-space:normal;overflow-wrap:anywhere}
 .prow[aria-current="true"] .who b{color:var(--green-900)}
 .prow .person-av{transition:transform .3s var(--ease)}
 .prow:hover .person-av{transform:translateY(-2px)}
@@ -128,7 +129,7 @@
     sel: RW.hash() || null,
   };
   /* A deep link to one application opens on its job. */
-  if (st.sel && st.job === 'all') { const a = RW.application(st.sel); if (a) st.job = a.jobId; }
+  if (st.sel && !qs.has('job')) { const a = RW.application(st.sel); if (a) st.job = a.jobId; }
 
   RW.mountShell('applicants', { onLayout: () => syncTabs(), onSearch: (q) => { st.q = q; renderTabs(); renderList(true); } });
 
@@ -137,7 +138,7 @@
 
   function syncURL() {
     const u = RW.url();
-    st.job === 'all' ? u.searchParams.delete('job') : u.searchParams.set('job', st.job);
+    u.searchParams.set('job', st.job);
     st.tab === 'All' ? u.searchParams.delete('status') : u.searchParams.set('status', st.tab);
     st.q ? u.searchParams.set('q', st.q) : u.searchParams.delete('q');
     u.hash = st.sel ? st.sel : '';
@@ -210,12 +211,13 @@
     return RW.statusHTML(a.status) + iv;
   }
   function rowLabel(a) {
-    return `${a.name}, ${a.job.title}, ${a.match}% match, ${skillsLine(a)}, ${a.status}`;
+    const skills = a.cand.skills.join(', ') || 'No listed skills';
+    return `${a.name}, ${a.job.title}, ${a.match}% match, ${skillsLine(a)}, ${skills}, ${a.status}`;
   }
   function rowHTML(a) {
     return `<button type="button" class="lrow prow" data-app="${esc(a.id)}" aria-current="${a.id === st.sel}" aria-label="${esc(rowLabel(a))}">
       ${RW.avatarHTML(a.cand)}
-      <span class="who"><b>${esc(a.name)}</b><span class="sub">${esc(st.job === 'all' ? a.job.title : a.cand.headline)}</span></span>
+      <span class="who"><b>${esc(a.name)}</b><span class="sub">${esc(st.job === 'all' ? a.job.title : a.cand.headline)}</span><span class="sub app-skills">${esc(a.cand.skills.join(', ') || 'No listed skills')}</span></span>
       <span class="cell c-match">${RW.scoreHTML(a.match)}<small>${esc(skillsLine(a))}</small></span>
       <span class="cell c-stage">${stageInner(a)}</span>
       <span class="chev">${ICON.chev}</span>
@@ -260,7 +262,7 @@
     if (a.slot) {
       const past = new Date(a.slot.start) < RW.NOW;
       return `<div class="panel iv-panel"><div class="ad-sub" style="margin:0">${past ? 'Interview held' : 'Interview booked'}</div>
-        <div class="iv-when"><span>${ICON.cal}${esc(RW.fmtDate(a.slot.start))}</span><span>${ICON.clock}${esc(RW.fmtRange(a.slot.start, a.slot.end))} PT</span></div></div>`;
+        <div class="iv-when"><span>${ICON.cal}${esc(RW.fmtDate(a.slot.start))}</span><span>${ICON.clock}${esc(RW.fmtRange(a.slot.start, a.slot.end))}</span></div></div>`;
     }
     return `<div class="panel iv-panel"><div class="ad-sub" style="margin:0">Interview</div><p>${a.status === 'Interviewing'
       ? 'Not booked yet. The candidate picks a time from your open slots.'
@@ -271,7 +273,7 @@
     const have = [...req].filter((s) => RW.hasSkill(a.cand.skills, s)).length;
     const summary = req.size ? `Has <b>${have}</b> of <b>${req.size}</b> required skills` : 'This job lists no required skills';
     return `<div class="ad applicant scroll" data-app="${esc(a.id)}">
-      <div class="ad-head">${RW.avatarHTML(a.cand, 'lg')}<div style="min-width:0"><h2>${esc(a.name)}</h2><div class="meta"><span>${esc(a.cand.headline)}</span></div><div class="meta"><span class="loc">${ICON.pin}${esc(a.cand.location)}</span><a class="contact" href="mailto:${esc(a.cand.email)}">${ICON.mail}<span>${esc(a.cand.email)}</span></a></div></div></div>
+      <div class="ad-head">${RW.avatarHTML(a.cand, 'lg')}<div style="min-width:0"><h2>${esc(a.name)}</h2><div class="meta"><span>${esc(a.cand.headline)}</span></div><div class="meta"><span class="loc">${ICON.pin}${esc(a.cand.location)}</span><a class="contact" href="mailto:${esc(encodeURIComponent(a.cand.email).replace('%40', '@'))}">${ICON.mail}<span>${esc(a.cand.email)}</span></a></div></div></div>
       <dl class="applied"><dt>Applied for</dt><dd>${esc(a.job.title)}</dd><dt>Applied on</dt><dd>${esc(RW.fmtDate(a.appliedAt))}</dd></dl>
       <div class="status-ctl">
         <div class="ad-sub" id="stLbl">Status</div>

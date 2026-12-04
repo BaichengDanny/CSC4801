@@ -48,7 +48,10 @@ def test_slot_id_migration_preserves_existing_bookings(app, tmp_path):
         jobs.set_status(owner, application['id'], 'Interviewing')
         reserved = scheduling.create_slot(owner, job['id'], '2030-01-02T10:00:00Z', '2030-01-02T10:30:00Z')
         available = scheduling.create_slot(owner, job['id'], '2030-01-02T11:00:00Z', '2030-01-02T11:30:00Z')
-        expected = scheduling.book(candidate, application['id'], reserved['id'])
+        # Build a pre-006 booking using the columns available in that schema.
+        db.execute('INSERT INTO bookings(application_id, slot_id, created_at) VALUES (?, ?, ?)',
+                   (application['id'], reserved['id'], int(legacy.config['NOW']().timestamp())))
+        expected = jobs.booking_for(application['id'])
         client = legacy.test_client()
         signed_in = client.post('/api/auth/login', json={
             'email': candidate['email'], 'password': 'ExamplePassword', 'role': 'Candidate',

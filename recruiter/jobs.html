@@ -289,7 +289,10 @@
     const segVal = (name) => { const b = $(`[data-seg="${name}"] [aria-pressed="true"]`); return b ? b.dataset.v : undefined; };
     const data = { title: $('#fTitle').value, location: $('#fLoc').value, type: segVal('Job type'), desc: $('#fDesc').value, body: $('#fBody').value, skills: draftSkills.slice() };
     if (!data.body.trim()) data.body = data.desc;
-    if (j) data.status = segVal('Posting status');
+    if (j) {
+      if (data.title === j.title.replace(/[\r\n]/g, '')) delete data.title;
+      data.status = segVal('Posting status');
+    }
     const res = j ? RW.updateJob(j.id, data) : RW.createJob(data);
     const fields = { title: ['#fTitle', '#eTitle'], desc: ['#fDesc', '#eDesc'], body: ['#fBody', '#eBody'] };
     Object.values(fields).forEach(([i, e]) => { $(i).removeAttribute('aria-invalid'); $(e).textContent = ''; });

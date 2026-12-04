@@ -45,7 +45,7 @@ The job service validates the types `Full-time`, `Part-time`, `Contract`, and `I
 
 ## Authentication and Authorization
 
-Registration lowercases email addresses before applying the 254-character limit, converts internationalized domains to punycode (IDNA), checks their format, and returns `409` for a duplicate. Login applies the same canonical form so Chrome/Edge punycode and Firefox Unicode domains resolve to one account. Non-text `company` values are rejected. Passwords must be 8 to 256 characters and a display name must contain 1 to 100. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email, a wrong password, and login credentials containing isolated Unicode surrogate code points return the same `401`. Valid credentials submitted for the other role return `403`.
+Registration lowercases email addresses before applying the 254-character limit, converts internationalized domains to punycode (IDNA), checks their format, and returns `409` for a duplicate. Login applies the same canonical form so Chrome/Edge punycode and Firefox Unicode domains resolve to one account. Non-text `company` values are rejected. Existing pre-IDNA accounts can sign in with a compatible domain spelling. If two stored addresses canonicalize to the same value, login uses the exact lowercased spelling. New passwords must be 8 to 256 characters and cannot contain carriage returns or line feeds. A display name must contain 1 to 100 characters. Werkzeug stores a salted scrypt hash through `generate_password_hash` and checks it with `check_password_hash`. An unknown email, a wrong password, and login credentials containing isolated Unicode surrogate code points return the same `401`. Valid credentials submitted for the other role return `403`.
 
 At sign-in or registration, `auth.start_session` removes the previous browser session and any expired records. It stores a SHA-256 digest of a new random token with a 12-hour expiry. The signed Flask cookie holds the token, current session generation, and a fresh CSRF token. Cookies use `HttpOnly` and `SameSite=Lax`. Set `COOKIE_SECURE=1` for HTTPS. The default process-specific `SECRET_KEY` invalidates existing cookies on restart.
 
@@ -89,7 +89,7 @@ The public HTML pages check `/api/auth/me` before loading private data. API erro
 | POST `/api/employer/jobs` | Create an owned job with `title`, `body` or `desc`, and `skills`. Optional fields include `location`, `type`, and `status`. Non-text `body`, `desc`, and `location` values return `400`. Return `201`, the job, and the employer snapshot. |
 | POST `/api/employer/jobs/<id>` | Partially edit an owned job. `desc` updates the summary and `body` updates the full description. An omitted field is preserved. If the request contains an invalid `type` or `status`, including an empty string or `null`, return `400` and reject the entire edit. Return the job and updated employer snapshot on success. |
 | POST `/api/employer/jobs/<id>/delete` | Delete an owned job and return an updated snapshot. Jobs with applications or slots return `409` with the current employer snapshot. |
-| POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. Optional `expectedStatus` (or `from`) must match the current value or the write returns `409` with the employer snapshot. A real change records an event. Return the updated application and employer snapshot. |
+| POST `/api/employer/applications/<id>/status` | Set `status` to one of the four allowed values. An omitted `expectedStatus` or `from` leaves the precondition unset. A supplied value must be one of the four statuses, and a valid value that differs from the current status returns `409` with the employer snapshot. A real change records an event. Return the updated application and employer snapshot. |
 | POST `/api/employer/slots` | Create a 30-minute slot from `start` and `end`, and return `201`. |
 | POST `/api/employer/slots/<id>/delete` | Delete an owned unbooked slot. Booked slots return `409` with the current employer snapshot. |
 
@@ -116,7 +116,7 @@ A candidate adds skills and applies to a job. The application starts as `Pending
 
 Profile edits, job writes, and status changes return a refreshed API snapshot. The portals apply it immediately. Navigation, focus, and becoming visible also trigger refreshes. Visible pages poll every five seconds, and unsaved skill drafts or job edits delay automatic refresh. A failed save shows the server's message without clearing the draft. Log Out asks before leaving a page with unsaved edits; cancelling that prompt keeps the session and the draft. If the session ends, a protected API's `401` returns the user to the sign-in tab for their role.
 
-Saved jobs use `sessionStorage` under `mw.saved.<id>` and are cleared at logout. The candidate and recruiter notification-read keys are `mw.notifSeen.<id>` and `rw.notifSeen.<id>` in `localStorage`. Snapshots preserve this browser state. Reminders are reconstructed from application and booking data during refresh.
+Saved jobs use `sessionStorage` under `mw.saved.<id>` and are cleared at logout. The candidate and recruiter notification-read keys are `mw.notifSeen.<id>` and `rw.notifSeen.<id>` in `localStorage`. Snapshots preserve this browser state for the current account and remove bookmarks for deleted postings. Changing the signed-in account reloads the portal before applying its snapshot. Employer bootstrap failures display a retry prompt before exposing any editor. Reminders use application and booking IDs to recognize read items.
 
 ## Matching Algorithm and Skill Storage
 
@@ -132,7 +132,7 @@ Both services call the same Python scorer. The API returns integer `score` and z
 
 ## Interview Scheduling and Booking Transaction
 
-A slot must start in the future and last exactly 30 minutes. The API accepts ISO 8601 timestamps with `Z` or an explicit offset and uses whole seconds. Invalid timestamps or durations return `400`. SQLite stores UTC timestamps and the interface converts them to Pacific Time (`America/Los_Angeles`). The manual form adds 30 elapsed minutes to the UTC start before suggesting a Pacific end time. It rejects nonexistent or ambiguous wall times when clocks change. A start in the `23:00` hour and end in the `00:00` hour place the end on the next date.
+A slot must start in the future and last exactly 30 minutes. The API accepts ISO 8601 timestamps with `Z` or an explicit offset and uses whole seconds. Invalid timestamps or durations return `400`. SQLite stores UTC timestamps and the interface converts them to Pacific Time (`America/Los_Angeles`). Booking labels retain nonzero seconds and distinguish the two occurrences of a repeated Pacific hour. The manual form adds 30 elapsed minutes to the UTC start before suggesting a Pacific end time. It rejects nonexistent or ambiguous wall times when clocks change. A start in the `23:00` hour and end in the `00:00` hour place the end on the next date.
 
 The employer calendar shows the next 14 days and later dates with slots. A valid `day` URL parameter for today or a future date stays selected on reload, even after the final slot on that date is removed. The candidate picker shows only dates with eligible open times.
 
@@ -171,6 +171,6 @@ FP-MATCH-2 is N/A. The live site computes scores locally in Python and keeps res
 ## Design Decisions and Limitations
 
 - SQLite serializes writers and suits a local course demo. Booking state is enforced by the database and survives a restart when the volume is kept.
-- Migration 005 starts recording status changes, booking actions, and resume updates. A pre-005 booking action or a current non-Pending status with no recorded history uses `null` in the timeline response and `Time unknown` in the interface. The booked interview keeps its scheduled start and end.
+- Migration 005 starts recording status changes, booking actions, and resume updates. Migration 007 records the most recent status event at booking time to order new bookings and status changes within the same second. A pre-005 booking action or a current non-Pending status with no recorded history uses `null` in the timeline response and `Time unknown` in the interface. The booked interview keeps its scheduled start and end.
 - Closed postings stay visible and reject new applications. Existing bookings remain valid after an application status change.
 - The resume field accepts plain text. Account recovery, email verification, file uploads, booking cancellation, and external notification delivery are outside the current scope.

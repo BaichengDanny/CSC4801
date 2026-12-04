@@ -83,11 +83,22 @@
   const fmtDate = (d) => fmt(d, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const fmtShort = (d) => fmt(d, { month: 'short', day: 'numeric' });
   const fmtTime = (d) => fmt(d, { hour: 'numeric', minute: '2-digit' });
-  const fmtSlotTime = (d) => fmt(d, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  function slotClock(d, timeZoneName) {
+    const seconds = new Date(d).getUTCSeconds() ? { second: '2-digit' } : {};
+    return fmt(d, { hour: 'numeric', minute: '2-digit', ...seconds, timeZoneName });
+  }
+  const fmtSlotTime = d => slotClock(d, 'short');
+  function repeatedHour(value) {
+    const time = new Date(value).getTime();
+    const wall = t => fmt(t, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return [time - 3600000, time + 3600000].some(other => wall(time) === wall(other));
+  }
   function fmtRange(s, e) {
     const from = fmtSlotTime(s), to = fmtSlotTime(e);
-    if (from.split(' ').at(-1) !== to.split(' ').at(-1)) return `${from}–${to}`;
-    const a = fmtTime(s), b = fmtTime(e);
+    if (from.split(' ').at(-1) !== to.split(' ').at(-1) || repeatedHour(s) || repeatedHour(e)) {
+      return `${from} – ${to}`;
+    }
+    const a = slotClock(s), b = slotClock(e);
     return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a}–${b} PT`;
   }
   const dayKey = (d) => fmt(d, { year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -235,6 +246,7 @@ Python, Java, SQL, distributed systems, React, PostgreSQL, Docker`;
   } else {
     state = { v: 2, profile: { name: '', skills: [], resume: '', headline: '', location: '', email: '', extras: false }, saved: {}, applications: [], slots: [], notifRead: false };
   }
+  if (live) pruneSavedJobs();
   const listeners = new Set();
   const REV_KEY = KEY + '.rev';
   const readRev = () => { try { return localStorage.getItem(REV_KEY) || ''; } catch (e) { return ''; } };
@@ -259,6 +271,7 @@ Python, Java, SQL, distributed systems, React, PostgreSQL, Docker`;
     Object.keys(COMPANIES).forEach(key => delete COMPANIES[key]);
     Object.assign(COMPANIES, data.companies);
     JOBS.splice(0, JOBS.length, ...data.jobs);
+    pruneSavedJobs();
     NOW.setTime(new Date(data.now).getTime());
     persist();
   }
@@ -273,6 +286,7 @@ Python, Java, SQL, distributed systems, React, PostgreSQL, Docker`;
     if (res.status === 401 || res.status === 403) { location.replace('/sign-in#candidate'); return false; }
     const error = apiResult(res, 'Could not refresh matching results');
     if (error) throw new Error(error.message);
+    if (res.data.me !== userId) { location.reload(); return false; }
     const previousTime = NOW.getTime();
     NOW.setTime(new Date(res.data.now).getTime());
     if (lastSnapshot === snapshotKey(res.data)) {
@@ -311,9 +325,22 @@ Python, Java, SQL, distributed systems, React, PostgreSQL, Docker`;
   const slot = (id) => state.slots.find((x) => x.id === id);
   const isSaved = (jobId) => Object.prototype.hasOwnProperty.call(state.saved, jobId);
 
+  function storeSavedJobs() {
+    try { sessionStorage.setItem(SAVED_KEY, JSON.stringify(state.saved)); } catch (e) { /* storage unavailable */ }
+  }
+  function pruneSavedJobs() {
+    const current = new Set(JOBS.map(j => j.id));
+    const removed = Object.keys(state.saved).filter(id => !current.has(id));
+    removed.forEach(id => delete state.saved[id]);
+    if (removed.length) storeSavedJobs();
+  }
   function toggleSave(jobId) {
-    if (isSaved(jobId)) delete state.saved[jobId]; else state.saved[jobId] = new Date(NOW.getTime() + 60e3).toISOString();
-    if (live) { try { sessionStorage.setItem(SAVED_KEY, JSON.stringify(state.saved)); } catch (e) { /* ignore */ } }
+    if (isSaved(jobId)) delete state.saved[jobId];
+    else {
+      const latest = Math.max(0, ...Object.values(state.saved).map(Date.parse).filter(Number.isFinite));
+      state.saved[jobId] = new Date(Math.max(Date.now(), latest + 1)).toISOString();
+    }
+    if (live) storeSavedJobs();
     persist();
     return isSaved(jobId);
   }
