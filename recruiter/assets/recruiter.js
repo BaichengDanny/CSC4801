@@ -42,7 +42,7 @@
       csrfToken = me.data.csrfToken;
       let loaded;
       try { loaded = api('GET', '/api/employer/bootstrap'); } catch { /* connection unavailable */ }
-      if (loaded?.status === 200 && loaded.data?.ok) boot = loaded.data;
+      if (loaded?.status === 200 && loaded.data?.state && loaded.data.ok !== false) boot = loaded.data;
       else {
         authed = false;
         document.documentElement.style.visibility = 'hidden';
