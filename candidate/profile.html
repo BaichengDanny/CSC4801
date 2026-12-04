@@ -201,7 +201,7 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
       return;
     }
     const pr = prefs || { type: 'Full-time', remote: false };
-    el.innerHTML = `<div class="sec-head"><div><h2>Edit profile</h2><p>Employers see your display name and skills on your applications.</p></div></div>
+    el.innerHTML = `<div class="sec-head"><div><h2>Edit profile</h2><p>Employers reviewing your applications see your display name, headline, location, email, and skills. Your resume stays private.</p></div></div>
       <form class="form" id="basicsForm" novalidate style="margin-top:14px">
         <div class="field"><label for="fName">Display name</label><input class="input r-sm" id="fName" value="${esc(p.name)}" required aria-describedby="fNameErr"><span class="err" id="fNameErr" hidden>Enter a display name.</span></div>
         <div class="field"><label for="fLoc">Location</label><input class="input r-sm" id="fLoc" value="${esc(p.location)}" placeholder="City, state"></div>
