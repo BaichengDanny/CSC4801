@@ -72,7 +72,8 @@ def test_sql_metacharacters_remain_bound_values(people, monkeypatch):
     from recruiting.db import get_db
     from recruiting.errors import DomainError
     import pytest
-    payload = "x' or 1=1; drop table users;--"
+    # Keep an email shape so login reaches the bound SELECT after IDNA/format checks.
+    payload = "x'or'1'='1';drop@example.test"
     original = get_db()
     calls = []
 

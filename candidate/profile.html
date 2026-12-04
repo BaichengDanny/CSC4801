@@ -44,10 +44,11 @@
 .skill-box{margin-top:14px;padding:10px;border:1px solid #D9DEDB;background:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;cursor:text;transition:border-color .18s,box-shadow .18s}
 .skill-box:hover{border-color:#C3CCC6}
 .skill-box:focus-within{border-color:var(--green-600);box-shadow:0 0 0 3px rgba(62,123,90,.14)}
-.sk{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 4px 0 12px;border-radius:16px;background:var(--green-100);color:var(--green-900);font-size:14px;font-weight:600}
+.sk{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;height:32px;padding:0 4px 0 12px;border-radius:16px;background:var(--green-100);color:var(--green-900);font-size:14px;font-weight:600}
 .sk.new{animation:skIn .35s var(--ease-spring) both}
 @keyframes skIn{from{transform:scale(.7);opacity:0}}
-.sk button{width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:var(--green-800);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background-color .15s}
+.sk-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk button{flex:none;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:var(--green-800);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background-color .15s}
 .sk button:hover{background:rgba(31,77,52,.12)}
 .skill-box input{flex:1 1 160px;min-width:120px;height:32px;border:0;outline:none;background:transparent;font-size:14px;caret-color:var(--green-700)}
 .skill-box input::placeholder{color:#6B7075}
@@ -237,7 +238,7 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
     draft.forEach((s) => {
       const chip = document.createElement('span');
       chip.className = 'sk' + (newOne && norm(newOne) === norm(s) ? ' new' : '');
-      chip.innerHTML = `${esc(s)}<button type="button" aria-label="Remove ${esc(s)}">${ICON.x}</button>`;
+      chip.innerHTML = `<span class="sk-label">${esc(s)}</span><button type="button" aria-label="Remove ${esc(s)}">${ICON.x}</button>`;
       chip.querySelector('button').addEventListener('click', () => { removeSkill(s); input.focus(); });
       box.insertBefore(chip, input);
     });

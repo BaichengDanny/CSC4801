@@ -324,10 +324,16 @@
   });
 
   /* Status change: update the row in place, keep the selection, and offer undo. */
-  function changeStatus(id, status, undoable) {
+  function changeStatus(id, status, undoable, expectedStatus) {
     const before = RW.application(id);
-    const res = RW.setStatus(id, status);
-    if (!res.ok) { RW.toast(res.message, { error: true }); return; }
+    if (!before) { RW.toast('That application no longer exists', { error: true }); return; }
+    const res = RW.setStatus(id, status, expectedStatus ? { expectedStatus } : {});
+    if (!res.ok) {
+      RW.toast(res.message, { error: true });
+      renderTabs();
+      renderList(false);
+      return;
+    }
     if (res.unchanged) return;
     const row = $(`.lrow[data-app="${CSS.escape(id)}"]`, listEl);
     const stillShown = st.tab === 'All' || st.tab === status;
@@ -341,7 +347,19 @@
     } else {
       renderList(false);
     }
-    RW.toast(`${before.name}: ${before.status} → ${status}`, undoable ? { undo: () => changeStatus(id, before.status, false) } : {});
+    RW.toast(`${before.name}: ${before.status} → ${status}`, undoable ? {
+      undo: () => {
+        try { RW.refresh(true); } catch (error) { /* keep the local snapshot and still gate the write */ }
+        const current = RW.application(id);
+        if (!current || current.status !== status) {
+          RW.toast('That decision was already changed in another session', { error: true });
+          renderTabs();
+          renderList(false);
+          return;
+        }
+        changeStatus(id, before.status, false, status);
+      },
+    } : {});
   }
   rail.addEventListener('click', (e) => {
     const b = e.target.closest('.status-grid button');

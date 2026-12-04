@@ -408,16 +408,24 @@
 
   const STATUSES = ['Pending', 'Interviewing', 'Rejected', 'Accepted'];
   /* FP-EMP-3: only the owning employer sets status, and only to one of the four values. */
-  function setStatus(appId, status) {
+  function setStatus(appId, status, { expectedStatus } = {}) {
     const a = state.applications.find((x) => x.id === appId);
     if (!a) return fail(404, 'That application no longer exists');
     if (findJob(a.jobId).owner !== ME) return fail(403, 'Only the employer who owns this job can change its status');
     if (!STATUSES.includes(status)) return fail(400, 'Status must be Pending, Interviewing, Rejected or Accepted');
+    if (expectedStatus && a.status !== expectedStatus) {
+      return fail(409, 'That application status was already changed.');
+    }
     if (a.status === status) return { ok: true, app: view(a), unchanged: true };
     if (live) {
-      const res = api('POST', '/api/employer/applications/' + encodeURIComponent(appId) + '/status', { status });
+      const payload = { status };
+      if (expectedStatus) payload.expectedStatus = expectedStatus;
+      const res = api('POST', '/api/employer/applications/' + encodeURIComponent(appId) + '/status', payload);
       const error = failed(res, 'Could not update the status');
-      if (error) return error;
+      if (error) {
+        if (res.status === 409 && res.data?.snapshot) acceptSnapshot(res.data.snapshot);
+        return error;
+      }
       const prev = a.status;
       acceptSnapshot(res.data.snapshot);
       return { ok: true, app: application(appId), prev };

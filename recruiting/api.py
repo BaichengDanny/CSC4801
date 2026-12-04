@@ -309,7 +309,14 @@ def delete_job(job_id):
 @as_role('Employer')
 def set_status(application_id):
     data = body()
-    updated = jobs.set_status(g.user, application_id, data.get('status', ''))
+    expected = data.get('expectedStatus', data.get('from'))
+    try:
+        updated = jobs.set_status(
+            g.user, application_id, data.get('status', ''),
+            expected_status=expected if expected in jobs.STATUSES else None,
+        )
+    except DomainError as error:
+        return _delete_conflict(error)
     snapshot = _employer_payload(g.user)
     card = next(item for item in snapshot['state']['applications'] if item['id'] == str(updated['id']))
     return {'ok': True, 'application': card, 'snapshot': snapshot}
