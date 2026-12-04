@@ -26,14 +26,14 @@ def close_db(exception=None):
 
 
 @contextmanager
-def transaction():
+def transaction(*, immediate=True):
     connection = get_db()
     nested = connection.in_transaction
     try:
         if nested:
             connection.execute('SAVEPOINT service_write')
         else:
-            connection.execute('BEGIN IMMEDIATE')
+            connection.execute('BEGIN IMMEDIATE' if immediate else 'BEGIN')
         yield connection
         if nested:
             connection.execute('RELEASE SAVEPOINT service_write')

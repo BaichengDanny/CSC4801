@@ -287,7 +287,7 @@ a.t.booked:hover{background:#E8E1FA;border-color:#CFC2F2;color:#4A31B0}
         <div style="min-width:0">
           <h3>${esc(a.name)}</h3>
           <div class="meta"><span class="type">${esc(a.job.title)}</span></div>
-          <div class="when"><span>${ICON.cal}${esc(RW.fmtDate(s.start))}</span><span>${ICON.clock}${esc(RW.fmtRange(s.start, s.end))} PT</span></div>
+          <div class="when"><span>${ICON.cal}${esc(RW.fmtDate(s.start))}</span><span>${ICON.clock}${esc(RW.fmtRange(s.start, s.end))}</span></div>
         </div>
         <div class="side">${isToday && !isPast ? '<span class="soon">Today</span>' : RW.statusHTML(a.status)}<a class="link-arrow" href="applicants?job=${encodeURIComponent(a.jobId)}#${esc(a.id)}">View applicant ${ICON.arrow}</a></div>
       </div>`;

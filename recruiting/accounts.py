@@ -78,11 +78,20 @@ def canonical_email(email, *, for_login=False):
     return email
 
 
+def _legacy_email_rows(db, canonical):
+    # Pre-IDNA releases lowercased the address but stored its original domain.
+    local = canonical.partition('@')[0]
+    rows = db.execute(
+        "SELECT id, email, password_hash FROM users WHERE substr(email, 1, instr(email, '@') - 1) = ?",
+        (local,))
+    return [row for row in rows if canonical_email(row['email'], for_login=True) == canonical]
+
+
 def register(email, password, role, display_name, *, company_name=None):
     email = canonical_email(email)
     if not isinstance(password, str) or not 8 <= len(password) <= 256:
         raise DomainError(400, 'Password must contain 8 to 256 characters.')
-    if has_surrogate(password):
+    if has_surrogate(password) or '\r' in password or '\n' in password:
         raise DomainError(400, 'Password contains an unsupported character.')
     if role not in ('Candidate', 'Employer'):
         raise DomainError(400, 'Choose Candidate or Employer.')
@@ -92,6 +101,8 @@ def register(email, password, role, display_name, *, company_name=None):
     password_hash = generate_password_hash(password, method='scrypt')
     try:
         with transaction() as db:
+            if _legacy_email_rows(db, email):
+                raise DomainError(409, 'An account with this email already exists.')
             cursor = db.execute('INSERT INTO users(email,password_hash,role,display_name) VALUES (?,?,?,?)',
                                 (email, password_hash, role, name))
             user_id = cursor.lastrowid
@@ -111,10 +122,18 @@ def authenticate(email, password):
         raise DomainError(401, 'Email or password is incorrect.')
     if has_surrogate(password):
         raise DomainError(401, 'Email or password is incorrect.')
-    email = canonical_email(email, for_login=True)
-    if email is None:
+    canonical = canonical_email(email, for_login=True)
+    if canonical is None:
         raise DomainError(401, 'Email or password is incorrect.')
-    row = get_db().execute('SELECT id, password_hash FROM users WHERE email = ?', (email,)).fetchone()
+    db = get_db()
+    # Prefer the exact legacy spelling when two pre-upgrade rows canonicalize
+    # to the same address. Never try a different account after a failed check.
+    entered = email.strip().lower()
+    row = db.execute('SELECT id, password_hash FROM users WHERE email = ?', (entered,)).fetchone()
+    if row is None:
+        matches = _legacy_email_rows(db, canonical)
+        if len(matches) == 1:
+            row = matches[0]
     if row is None or not check_password_hash(row['password_hash'], password):
         raise DomainError(401, 'Email or password is incorrect.')
     return user(row['id'])

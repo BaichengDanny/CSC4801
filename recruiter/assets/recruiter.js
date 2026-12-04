@@ -40,9 +40,26 @@
     if (!authed) location.replace('/sign-in#recruiter');
     else {
       csrfToken = me.data.csrfToken;
-      const loaded = api('GET', '/api/employer/bootstrap');
-      if (loaded.status === 200) boot = loaded.data;
-      else authed = false;
+      let loaded;
+      try { loaded = api('GET', '/api/employer/bootstrap'); } catch { /* connection unavailable */ }
+      if (loaded?.status === 200 && loaded.data?.ok) boot = loaded.data;
+      else {
+        authed = false;
+        document.documentElement.style.visibility = 'hidden';
+        document.addEventListener('DOMContentLoaded', () => {
+          const error = document.createElement('main');
+          const heading = document.createElement('h1');
+          heading.textContent = 'Could not load the employer portal';
+          const message = document.createElement('p');
+          message.textContent = loaded?.data?.message || 'Please try again.';
+          const retry = document.createElement('button');
+          retry.textContent = 'Try again';
+          retry.addEventListener('click', () => location.reload());
+          error.append(heading, message, retry);
+          document.body.replaceChildren(error);
+          document.documentElement.style.visibility = '';
+        }, { once: true });
+      }
     }
     document.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('a[href^="/sign-in"]');
@@ -98,11 +115,23 @@
   const fmtLong = (d) => fmt(d, { weekday: 'long', month: 'long', day: 'numeric' });
   const fmtShort = (d) => fmt(d, { month: 'short', day: 'numeric' });
   const fmtTime = (d) => fmt(d, { hour: 'numeric', minute: '2-digit' });
-  const fmtSlotTime = (d) => fmt(d, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  function slotClock(d, timeZoneName) {
+    const seconds = new Date(d).getUTCSeconds() ? { second: '2-digit' } : {};
+    return fmt(d, { hour: 'numeric', minute: '2-digit', ...seconds, timeZoneName });
+  }
+  const fmtSlotTime = d => slotClock(d, 'short');
+  function repeatedHour(value) {
+    const time = new Date(value).getTime();
+    const wall = t => fmt(t, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return [time - 3600000, time + 3600000].some(other => wall(time) === wall(other));
+  }
   function fmtRange(s, e) {
-    if (ptOffset(new Date(s)) !== ptOffset(new Date(e))) return `${fmtSlotTime(s)} – ${fmtSlotTime(e)}`;
-    const a = fmtTime(s), b = fmtTime(e);
-    return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} – ${b}`;
+    const from = fmtSlotTime(s), to = fmtSlotTime(e);
+    if (from.split(' ').at(-1) !== to.split(' ').at(-1) || repeatedHour(s) || repeatedHour(e)) {
+      return `${from} – ${to}`;
+    }
+    const a = slotClock(s), b = slotClock(e);
+    return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} – ${b} PT`;
   }
   const dayKey = (d) => fmt(d, { year: 'numeric', month: '2-digit', day: '2-digit' }); /* MM/DD/YYYY in PT */
   function ago(d) {
@@ -239,7 +268,7 @@
   }
   const listeners = new Set();
   function persist() {
-    if (!live) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable: keep in memory */ } }
+    if (!hosted) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable: keep in memory */ } }
     listeners.forEach((fn) => { try { fn(state); } catch (err) { console.error(err); } });
   }
   let lastSnapshot = live ? JSON.stringify(boot.state) : '';
@@ -261,10 +290,14 @@
     if (res.status === 401 || res.status === 403) { location.replace('/sign-in#recruiter'); return false; }
     const error = failed(res, 'Could not refresh applicant results');
     if (error) throw new Error(error.message);
+    if (res.data.me !== ME) { location.reload(); return false; }
     const previousTime = NOW.getTime();
     NOW.setTime(new Date(res.data.now).getTime());
     if (lastSnapshot === JSON.stringify(res.data.state)) {
-      const expired = state.slots.some(slot => new Date(slot.start).getTime() > previousTime && new Date(slot.start) <= NOW);
+      const expired = state.slots.some(slot => {
+        const boundary = new Date(slot.bookedBy ? slot.end : slot.start).getTime();
+        return boundary > previousTime && boundary <= NOW;
+      });
       if (expired) persist();
       return expired;
     }
@@ -346,6 +379,7 @@
   });
   /* FP-EMP-2 */
   function createJob(d) {
+    if (hosted && !live) return fail(503, 'The employer portal is unavailable. Reload and try again.');
     const errors = validateJob(d);
     if (Object.keys(errors).length) return fail(400, 'Fix the highlighted fields', { errors });
     if (live) {
@@ -368,7 +402,9 @@
     if (live) {
       const errors = validateJob(merged);
       if (Object.keys(errors).length) return fail(400, 'Fix the highlighted fields', { errors });
-      const res = api('POST', '/api/employer/jobs/' + encodeURIComponent(id), pickJob(merged));
+      const values = pickJob(merged);
+      const changes = Object.fromEntries(Object.keys(d).filter(key => key in values).map(key => [key, values[key]]));
+      const res = api('POST', '/api/employer/jobs/' + encodeURIComponent(id), changes);
       const error = failed(res, 'Could not update the job');
       if (error) return error;
       acceptSnapshot(res.data.snapshot);
@@ -496,6 +532,7 @@
     '1,001–5,000 employees', '1,001–10,000 employees', '10,000+ employees',
   ];
   function updateCompany(d) {
+    if (hosted && !live) return fail(503, 'The employer portal is unavailable. Reload and try again.');
     const errors = {};
     const name = String(d.name == null ? state.company.name : d.name).trim();
     const about = String(d.about == null ? state.company.about : d.about).trim();
@@ -582,7 +619,7 @@
   function ivCellHTML(a) {
     if (a.slot) {
       const past = new Date(a.slot.start) < NOW;
-      return `<span class="ivcell${past ? ' past' : ''}" title="${esc(fmtDate(a.slot.start))}, ${esc(fmtRange(a.slot.start, a.slot.end))} PT">${ICON.cal}<span>${past ? 'Held ' + esc(fmtShort(a.slot.start)) : esc(whenShort(a.slot.start))}</span></span>`;
+      return `<span class="ivcell${past ? ' past' : ''}" title="${esc(fmtDate(a.slot.start))}, ${esc(fmtRange(a.slot.start, a.slot.end))}">${ICON.cal}<span>${past ? 'Held ' + esc(fmtShort(a.slot.start)) : esc(whenShort(a.slot.start))}</span></span>`;
     }
     if (a.status === 'Interviewing') return `<span class="ivcell todo">${ICON.clock}<span>Waiting to book</span></span>`;
     return '<span class="ivcell none"><span>Not scheduled</span></span>';
@@ -736,10 +773,10 @@
     const items = [];
     ownApps().filter((a) => a.status === 'Pending' && NOW - new Date(a.appliedAt) < 3 * 864e5 && new Date(a.appliedAt) <= NOW).map(view)
       .sort((a, b) => new Date(b.appliedAt) - new Date(a.appliedAt))
-      .forEach((a) => items.push({ href: `applicants?job=${encodeURIComponent(a.jobId)}#${a.id}`, kind: 'app', title: 'New applicant', text: `${a.name} applied to ${a.job.title}`, when: ago(a.appliedAt) }));
+      .forEach((a) => items.push({ id: `application:${a.id}`, href: `applicants?job=${encodeURIComponent(a.jobId)}#${a.id}`, kind: 'app', title: 'New applicant', text: `${a.name} applied to ${a.job.title}`, when: ago(a.appliedAt) }));
     ownApps().filter((a) => a.slotId && new Date(slot(a.slotId).start) > NOW).map(view)
       .sort((a, b) => new Date(a.slot.start) - new Date(b.slot.start))
-      .forEach((a) => items.push({ href: 'interviews', kind: 'iv', title: 'Interview booked', text: `${a.name}, ${a.job.title}`, when: `${fmtDate(a.slot.start)} · ${fmtTime(a.slot.start)} PT` }));
+      .forEach((a) => items.push({ id: `booking:${a.slot.id}`, href: 'interviews', kind: 'iv', title: 'Interview booked', text: `${a.name}, ${a.job.title}`, when: `${fmtDate(a.slot.start)} · ${fmtTime(a.slot.start)} PT` }));
     return items;
   }
   function renderNotifs() {
@@ -748,7 +785,7 @@
     const items = notifications();
     /* On the served site, "Mark all read" remembers which notifications were seen, so a new
        one shows as unread again. The server always sends notifRead: false. */
-    const fingerprint = items.map((n) => `${n.title}|${n.text}|${n.when}`).join('\n');
+    const fingerprint = JSON.stringify(items.map(n => n.id).sort());
     const NOTIF_KEY = 'rw.notifSeen.' + ME;
     if (live) { try { state.notifRead = !!items.length && localStorage.getItem(NOTIF_KEY) === fingerprint; } catch (e) { /* keep in memory */ } }
     pop.innerHTML = `<div class="notif-head">Notifications <button type="button" id="markRead"${state.notifRead || !items.length ? ' disabled' : ''}>${state.notifRead || !items.length ? 'All caught up' : 'Mark all read'}</button></div>` +

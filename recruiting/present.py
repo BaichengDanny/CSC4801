@@ -93,16 +93,19 @@ STATUS_EVENT = {'Interviewing': 'Moved to Interviewing', 'Rejected': 'Rejected',
 def application_events(record):
     """The application timeline, with a null timestamp for undated legacy activity."""
     history = record.get('history') or []
-    events = [(item['created_at'], STATUS_EVENT[item['status']]) for item in history]
+    events = [(item['created_at'], item['id'], 0, STATUS_EVENT[item['status']]) for item in history]
     if not history and record['status'] != 'Pending':
-        events.append((None, STATUS_EVENT[record['status']]))
+        events.append((None, 0, 0, STATUS_EVENT[record['status']]))
     booking = record.get('booking')
     if booking:
-        events.append((booking.get('created_at') or None, 'Interview booked'))
-    # Legacy activity predates recorded history, even when its exact time is unknown.
-    events.sort(key=lambda event: (event[0] is not None, event[0] or 0))
+        # Older bookings did not record their position among same-second status changes.
+        position = booking.get('status_event_id')
+        if position is None:
+            position = max((item['id'] for item in history), default=0)
+        events.append((booking['created_at'] or None, position, 1, 'Interview booked'))
+    events.sort(key=lambda event: (event[0] is not None, event[0] or 0, event[1], event[2]))
     timeline = [['Applied', iso(record.get('created_at'))]]
-    timeline.extend([label, iso(when) if when is not None else None] for when, label in events)
+    timeline.extend([label, iso(when) if when is not None else None] for when, _, _, label in events)
     return timeline
 
 

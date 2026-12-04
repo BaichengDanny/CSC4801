@@ -127,9 +127,14 @@ def recommendations(actor, skills=None):
 
 def booking_for(application_id):
     row = get_db().execute(
-        'SELECT b.id, b.slot_id, b.created_at, s.starts_at, s.ends_at FROM bookings b '
+        'SELECT b.*, s.starts_at, s.ends_at FROM bookings b '
         'JOIN slots s ON s.id = b.slot_id WHERE b.application_id = ?', (application_id,)).fetchone()
-    return dict(row) if row else None
+    if row is None:
+        return None
+    booking = dict(row)
+    if booking.get('status_event_id') is None:
+        booking.pop('status_event_id', None)
+    return booking
 
 
 def application_record(application_id):
@@ -143,7 +148,7 @@ def application_record(application_id):
     result = dict(row)
     result['booking'] = booking_for(application_id)
     result['history'] = [dict(r) for r in get_db().execute(
-        'SELECT status, created_at FROM application_events WHERE application_id = ? ORDER BY created_at, id',
+        'SELECT id, status, created_at FROM application_events WHERE application_id = ? ORDER BY created_at, id',
         (application_id,))]
     return result
 
@@ -203,15 +208,18 @@ def ranked_applications(actor):
         -a['score'], a['display_name'].lower(), a['candidate_id'], a['id']))
 
 
-def set_status(actor, application_id, status, *, expected_status=None):
+def set_status(actor, application_id, status, *, expected_status=UNCHANGED):
     require_role(actor, 'Employer')
     with transaction() as db:
         result = application_record(application_id)
         require_owner(actor, result['employer_id'])
         if status not in STATUSES:
             raise DomainError(400, 'Choose a valid application status.')
-        if expected_status is not None and expected_status != result['status']:
-            raise DomainError(409, 'That application status was already changed.')
+        if expected_status is not UNCHANGED:
+            if expected_status not in STATUSES:
+                raise DomainError(400, 'Choose a valid expected application status.')
+            if expected_status != result['status']:
+                raise DomainError(409, 'That application status was already changed.')
         if status != result['status']:
             db.execute('UPDATE applications SET status = ? WHERE id = ?', (status, application_id))
             db.execute('INSERT INTO application_events(application_id, status, created_at) VALUES (?,?,?)',

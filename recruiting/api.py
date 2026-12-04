@@ -6,7 +6,7 @@ from flask import Blueprint, g, request
 
 from . import accounts, jobs, present, scheduling
 from .auth import csrf_token, end_session, start_session
-from .db import get_db
+from .db import get_db, transaction
 from .errors import DomainError
 from .matching import normalize_skills, score
 
@@ -163,6 +163,7 @@ def _candidate_payload(actor):
     return {
         'ok': True,
         'now': present.iso(None),
+        'me': str(actor['id']),
         'companies': companies,
         'jobs': cards,
         'state': {
@@ -198,17 +199,18 @@ def candidate_matching_preview():
 @as_role('Candidate')
 def update_candidate_profile():
     data = body()
-    current = accounts.profile(g.user, g.user['id'])
-    skills = data.get('skills', current['skills'])
-    updated = accounts.update_profile(
-        g.user,
-        data.get('name', current['display_name']),
-        skills,
-        data.get('resume', accounts.UNCHANGED),
-        headline=data.get('headline', current['headline']),
-        location=data.get('location', current['location']),
-        prefs=data.get('prefs'),
-    )
+    with transaction():
+        current = accounts.profile(g.user, g.user['id'])
+        skills = data.get('skills', current['skills'])
+        updated = accounts.update_profile(
+            g.user,
+            data.get('name', current['display_name']),
+            skills,
+            data.get('resume', accounts.UNCHANGED),
+            headline=data.get('headline', current['headline']),
+            location=data.get('location', current['location']),
+            prefs=data.get('prefs'),
+        )
     return {'ok': True, 'profile': present.candidate_profile(g.user, updated),
             'snapshot': _candidate_payload(g.user)}
 
@@ -242,37 +244,38 @@ def book(application_id):
 
 
 def _employer_payload(actor):
-    company = accounts.company(actor)
-    postings = [present.job_card(item) for item in jobs.owned_jobs(actor)]
-    applications = []
-    people = {}
-    for rank, applicant in enumerate(jobs.ranked_applications(actor)):
-        applications.append(present.employer_application({**applicant, 'rank': rank}))
-        people[applicant['candidate_id']] = applicant
-    candidates = []
-    for applicant in people.values():
-        profile = get_db().execute(
-            'SELECT u.id AS candidate_id, u.display_name, u.email, p.headline, p.location '
-            'FROM users u JOIN candidate_profiles p ON p.user_id = u.id WHERE u.id = ?',
-            (applicant['candidate_id'],)).fetchone()
-        candidates.append(present.person(profile, applicant['skills']))
-    slots = [present.slot_card(row, row['company_name'], str(row['application_id']) if row['application_id'] else None)
-             for row in employer_slots(actor)]
-    return {
-        'ok': True,
-        'now': present.iso(None),
-        'me': str(actor['id']),
-        'state': {
-            'v': 1,
-            'company': present.company_card(company),
-            'candidates': candidates,
-            'jobs': postings,
-            'applications': applications,
-            'slots': slots,
-            'notifRead': False,
-            'clock': 0,
-        },
-    }
+    with transaction(immediate=False):
+        company = accounts.company(actor)
+        postings = [present.job_card(item) for item in jobs.owned_jobs(actor)]
+        applications = []
+        people = {}
+        for rank, applicant in enumerate(jobs.ranked_applications(actor)):
+            applications.append(present.employer_application({**applicant, 'rank': rank}))
+            people[applicant['candidate_id']] = applicant
+        candidates = []
+        for applicant in people.values():
+            profile = get_db().execute(
+                'SELECT u.id AS candidate_id, u.display_name, u.email, p.headline, p.location '
+                'FROM users u JOIN candidate_profiles p ON p.user_id = u.id WHERE u.id = ?',
+                (applicant['candidate_id'],)).fetchone()
+            candidates.append(present.person(profile, applicant['skills']))
+        slots = [present.slot_card(row, row['company_name'], str(row['application_id']) if row['application_id'] else None)
+                 for row in employer_slots(actor)]
+        return {
+            'ok': True,
+            'now': present.iso(None),
+            'me': str(actor['id']),
+            'state': {
+                'v': 1,
+                'company': present.company_card(company),
+                'candidates': candidates,
+                'jobs': postings,
+                'applications': applications,
+                'slots': slots,
+                'notifRead': False,
+                'clock': 0,
+            },
+        }
 
 
 @bp.get('/employer/bootstrap')
@@ -323,11 +326,11 @@ def delete_job(job_id):
 @as_role('Employer')
 def set_status(application_id):
     data = body()
-    expected = data.get('expectedStatus', data.get('from'))
+    expected = data.get('expectedStatus', data.get('from', jobs.UNCHANGED))
     try:
         updated = jobs.set_status(
             g.user, application_id, data.get('status', ''),
-            expected_status=expected if expected in jobs.STATUSES else None,
+            expected_status=expected,
         )
     except DomainError as error:
         return _delete_conflict(error)
@@ -358,14 +361,15 @@ def delete_slot(slot_id):
 @as_role('Employer')
 def update_company():
     data = body()
-    current = accounts.company(g.user)
-    updated = accounts.update_company(
-        g.user,
-        data.get('name', current['name']),
-        data.get('about', current['description']),
-        industry=data.get('industry', current['industry']),
-        size=data.get('size', current['size']),
-        location=data.get('location', current['location']),
-        website=data.get('website', current['website']),
-    )
+    with transaction():
+        current = accounts.company(g.user)
+        updated = accounts.update_company(
+            g.user,
+            data.get('name', current['name']),
+            data.get('about', current['description']),
+            industry=data.get('industry', current['industry']),
+            size=data.get('size', current['size']),
+            location=data.get('location', current['location']),
+            website=data.get('website', current['website']),
+        )
     return {'ok': True, 'company': present.company_card(updated)}

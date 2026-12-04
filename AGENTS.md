@@ -148,6 +148,8 @@ Round 5 repairs long portal path 500s (#42), email length checked before lowerca
 
 The repair for [#77](https://github.com/BaichengDanny/CSC4801/issues/77) confirms unsaved edits before Log Out. Cancelling that prompt leaves the session and the draft intact. Run `node --test --test-name-pattern='^#77 ' tests/browser/audit_confirmed.cjs`.
 
+The December 4 audit repairs cover partial updates, stable employer snapshots, bookmark and notification state, application history, applicant rows, interview time display, account upgrades, draft-aware logout, and company links. Regression coverage is in `tests/unit/test_audit_dec4.py` and `tests/browser/audit_confirmed.cjs`. The documented `mutation_check.py` command also checks the repaired mutation definitions in isolated source copies.
+
 **Next action:** merge open audit repair PRs after hosted checks, then post permanent-commit score requests. Before course submission, verify the final public `main` commit, team roster and audit labels. Draft-branch CI alone does not satisfy FP-SUB-1.
 
 ## Reference patterns

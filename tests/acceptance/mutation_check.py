@@ -60,19 +60,19 @@ MUTANTS = [
      "'Slot already booked'", "'Not available'",
      'tests/unit/test_scheduling.py::test_booking_conflict_contract', False),
     ('json-id-coercion', 'recruiting/api.py',
-     'if isinstance(value, bool) or not isinstance(value, (int, str)):',
-     'if False and (isinstance(value, bool) or not isinstance(value, (int, str))):',
+     "    if isinstance(value, int) and not isinstance(value, bool):\n        number = value",
+     "    if isinstance(value, (int, float)):\n        number = int(value)",
      CONTRACT + 'test_json_resource_id_does_not_coerce_or_crash', False),
     ('null-json-accepted', 'recruiting/api.py',
-     'data = request.get_json(silent=True)',
-     'data = request.get_json(silent=True)\n    if data is None:\n        data = {}',
+     "    if not isinstance(data, dict):\n        raise DomainError(400, 'Send a JSON object.')",
+     "    if data is None:\n        return {}\n    if not isinstance(data, dict):\n        raise DomainError(400, 'Send a JSON object.')",
      CONTRACT + 'test_non_object_and_malformed_json_are_rejected', False),
     ('job-id-tie-reversed', 'recruiting/jobs.py',
      "j['title'].lower(), j['id']", "j['title'].lower(), -j['id']",
      CONTRACT + 'test_both_views_recompute_oracle_and_stable_ties', False),
     ('candidate-id-tie-reversed', 'recruiting/jobs.py',
-     "a['display_name'].lower(), a['candidate_id']",
-     "a['display_name'].lower(), -a['candidate_id']",
+     "return sorted(results, key=lambda a: (-a['score'], a['display_name'].lower(), a['candidate_id']))",
+     "return sorted(results, key=lambda a: (-a['score'], a['display_name'].lower(), -a['candidate_id']))",
      CONTRACT + 'test_both_views_recompute_oracle_and_stable_ties', False),
     ('equivalent-empty-score-expression', 'recruiting/matching.py',
      'return 100 if not required', 'return (50 + 50) if not required', SCORE, True),
@@ -105,7 +105,7 @@ def main():
         name, filename, original, replacement, test, equivalent = item
         isolated = run/name
         shutil.copytree(ROOT, isolated, ignore=shutil.ignore_patterns(
-            '.git', '.venv', 'output', '__pycache__', '.pytest_cache', 'data',
+            '.git', '.venv', 'node_modules', 'output', '__pycache__', '.pytest_cache', 'data',
             'instance', '.env', '.superpowers'))
         file = isolated/filename
         source = file.read_text(encoding='utf-8')

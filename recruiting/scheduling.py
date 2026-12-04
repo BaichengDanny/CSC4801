@@ -16,7 +16,7 @@ def now_timestamp():
 
 # fromisoformat normalizes overflowing offset minutes and seconds. Validate
 # the original components while retaining the basic and extended ISO forms.
-_OFFSET = re.compile(r'[+-]([0-9]{2})(?::?([0-9]{2}))?(?::?([0-9]{2})(?:[.,][0-9]+)?)?$')
+_OFFSET = re.compile(r'[+-]([0-9]{2})(?::?([0-9]{2}))?(?::?([0-9]{2})(?:[.,]([0-9]+))?)?$')
 
 
 def parse_time(value):
@@ -26,8 +26,11 @@ def parse_time(value):
             raise ValueError
         if not value.endswith('Z'):
             offset = _OFFSET.search(value)
-            if offset is None or any(int(part) >= limit for part, limit in
-                                     zip(offset.groups(default='0'), (24, 60, 60))):
+            if offset is None:
+                raise ValueError
+            hours, minutes, seconds, fraction = offset.groups(default='0')
+            if (int(hours) >= 24 or int(minutes) >= 60 or int(seconds) >= 60
+                    or fraction.strip('0')):
                 raise ValueError
         # Validate the normalized date before persisting it; an offset can push
         # an otherwise valid local year beyond datetime's UTC rendering range.
@@ -122,6 +125,8 @@ def book(actor, application_id, slot_id):
             raise DomainError(409, 'This interview slot is no longer in the future.')
         if availability['application_id'] is not None:
             raise DomainError(409, 'Slot already booked')
-        db.execute('INSERT INTO bookings(application_id,slot_id,created_at) VALUES (?,?,?)',
-                   (application_id, slot_id, int(now_timestamp())))
+        db.execute(
+            'INSERT INTO bookings(application_id, slot_id, created_at, status_event_id) '
+            'VALUES (?, ?, ?, (SELECT max(id) FROM application_events WHERE application_id = ?))',
+            (application_id, slot_id, int(now_timestamp()), application_id))
     return jobs.booking_for(application_id)
