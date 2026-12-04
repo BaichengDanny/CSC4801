@@ -324,11 +324,14 @@ textarea.input{height:auto;min-height:320px;padding:14px 16px;line-height:22px;r
     }
     el.innerHTML = head + `<div class="field" style="margin-top:14px">
         <label for="resumeInput" class="sr">Resume text</label>
-        <textarea class="input r-md" id="resumeInput" spellcheck="true">${esc(p.resume)}</textarea>
+        <textarea class="input r-md" id="resumeInput" spellcheck="true"></textarea>
         <div class="ta-meta"><span>Plain text only. Saving replaces your current resume.</span><span id="taCount"></span></div>
       </div>
       <div class="resume-foot" style="justify-content:flex-end"><div class="btns"><button type="button" class="btn btn-quiet" id="cancelResume">Cancel</button><button type="button" class="btn btn-primary" id="saveResume">Save resume</button></div></div>`;
-    const ta = $('#resumeInput'), cnt = () => { $('#taCount').textContent = `${Array.from(ta.value).length.toLocaleString()} / 50,000`; };
+    const ta = $('#resumeInput');
+    // The HTML parser drops the first newline inside a textarea.
+    ta.value = p.resume ?? '';
+    const cnt = () => { $('#taCount').textContent = `${Array.from(ta.value).length.toLocaleString()} / 50,000`; };
     cnt(); ta.addEventListener('input', cnt);
     $('#cancelResume').addEventListener('click', () => { editingResume = false; renderResume(); $('#editResume').focus(); });
     $('#saveResume').addEventListener('click', () => {
